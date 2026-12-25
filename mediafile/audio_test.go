@@ -28,6 +28,8 @@ func TestWritesEachAudioFile(t *testing.T) {
 		{name: "MP3", file: "a.mp3", rate: 48000, channels: 2, format: "mp3", codec: "mp3"},
 		{name: "mono MP3 at 44.1 kHz", file: "mono.mp3", rate: 44100, channels: 1, format: "mp3", codec: "mp3"},
 		{name: "MP3 named by Container", file: "a.bin", container: MP3, rate: 48000, channels: 2, format: "mp3", codec: "mp3"},
+		{name: "mono Opus in Ogg", file: "voice.ogg", rate: 48000, channels: 1, format: "ogg", codec: "opus"},
+		{name: "Opus in Ogg named .opus", file: "a.opus", rate: 48000, channels: 2, format: "ogg", codec: "opus"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), c.file)
@@ -124,7 +126,7 @@ func TestCreateAudioRefuses(t *testing.T) {
 		cfg  AudioConfig
 	}{
 		"an unknown extension":   {"a.wav", AudioConfig{SampleRate: 48000, Channels: 2}},
-		"an unknown container":   {"a.mp3", AudioConfig{Container: "ogg", SampleRate: 48000, Channels: 2}},
+		"an unknown container":   {"a.mp3", AudioConfig{Container: "flac", SampleRate: 48000, Channels: 2}},
 		"no sample rate":         {"a.m4a", AudioConfig{Channels: 2}},
 		"no channels":            {"a.aac", AudioConfig{SampleRate: 48000}},
 		"nine channels":          {"a.m4a", AudioConfig{SampleRate: 48000, Channels: 9}},

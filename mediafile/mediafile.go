@@ -26,6 +26,7 @@ const (
 	M4A  = "m4a"  // AAC in MP4
 	ADTS = "adts" // AAC in ADTS frames, as .aac files hold it
 	MP3  = "mp3"
+	Ogg  = "ogg" // Opus in Ogg, as voice messages hold it
 )
 
 // Video codecs CreateVideo encodes.
@@ -106,15 +107,15 @@ type Frame struct {
 
 // AudioConfig is what CreateAudio writes.
 type AudioConfig struct {
-	// Container is M4A, ADTS or MP3; empty takes it from the path's
-	// extension: .m4a, .aac or .mp3.
+	// Container is M4A, ADTS, MP3 or Ogg; empty takes it from the path's
+	// extension: .m4a, .aac, .mp3, or .ogg or .opus.
 	Container string
 	// SampleRate, Channels and Bitrate are as an AudioStream's; MP3 takes
 	// 1 or 2 channels.
 	SampleRate, Channels, Bitrate int
 }
 
-// AudioStream is the audio track: AAC in MP4 and MOV, Opus in WebM.
+// AudioStream is the audio track: AAC in MP4 and MOV, Opus in WebM and Ogg.
 type AudioStream struct {
 	// SampleRate is the rate of the samples WriteAudio takes, such as
 	// 48000. A rate the codec does not take is resampled to 48 kHz.

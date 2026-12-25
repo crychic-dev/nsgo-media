@@ -125,7 +125,7 @@ type AudioWriter struct {
 
 // audioMuxers are the FFmpeg muxers of CreateAudio's containers; ipod is MP4
 // branded as M4A.
-var audioMuxers = map[string]string{M4A: "ipod", ADTS: "adts", MP3: "mp3"}
+var audioMuxers = map[string]string{M4A: "ipod", ADTS: "adts", MP3: "mp3", Ogg: "ogg"}
 
 // CreateAudio starts writing the audio file cfg describes at path.
 func CreateAudio(path string, cfg AudioConfig) (*AudioWriter, error) {
@@ -173,10 +173,10 @@ func CreateAudio(path string, cfg AudioConfig) (*AudioWriter, error) {
 func audioContainerOf(path, container string) (string, error) {
 	if container != "" {
 		switch c := strings.ToLower(container); c {
-		case M4A, ADTS, MP3:
+		case M4A, ADTS, MP3, Ogg:
 			return c, nil
 		}
-		return "", fmt.Errorf("mediafile: unknown audio container %q; use m4a, adts or mp3", container)
+		return "", fmt.Errorf("mediafile: unknown audio container %q; use m4a, adts, mp3 or ogg", container)
 	}
 	switch strings.ToLower(filepath.Ext(path)) {
 	case ".m4a":
@@ -185,8 +185,10 @@ func audioContainerOf(path, container string) (string, error) {
 		return ADTS, nil
 	case ".mp3":
 		return MP3, nil
+	case ".ogg", ".opus":
+		return Ogg, nil
 	}
-	return "", fmt.Errorf("mediafile: no audio container for %q; name it .m4a, .aac or .mp3, or set Container", filepath.Base(path))
+	return "", fmt.Errorf("mediafile: no audio container for %q; name it .m4a, .aac, .mp3, .ogg or .opus, or set Container", filepath.Base(path))
 }
 
 // WriteAudio encodes samples, interleaved by channel, as the next of the
