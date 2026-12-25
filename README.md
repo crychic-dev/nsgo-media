@@ -32,7 +32,7 @@ In an NSGo app's directory:
 go get github.com/nsgo-dev/nsgo-media@latest
 ```
 
-Playback, sound, seeking, subtitles and hardware decoding work on macOS, Windows, Linux and iOS. The module is in development, so its API may still change between versions.
+Playback, sound, seeking, subtitles and hardware decoding work on macOS, Windows, Linux, iOS and Android. The module is in development, so its API may still change between versions.
 
 ## Usage
 

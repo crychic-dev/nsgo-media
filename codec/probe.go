@@ -39,6 +39,9 @@ type encoderSpec struct {
 // platformEncoders returns candidate encoders of codec for the current OS,
 // ordered with preferred hardware encoders first and software fallback last.
 func platformEncoders(codec string) []encoderSpec {
+	if runtime.GOOS == "android" {
+		return androidEncoders(codec)
+	}
 	switch codec {
 	case H264:
 		return h264Encoders()
@@ -90,6 +93,43 @@ var libaom = encoderSpec{
 		// FFmpeg's own tile-columns fails for pictures too narrow for two.
 		"aom-params": "cpu-used=10:tune-content=screen:tile-columns=1",
 	},
+}
+
+// androidEncoders returns codec's encoders on Android: MediaCodec's
+// hardware encoder through the NDK, taking NV12 in memory, then the
+// software encoders the libraries have, OpenH264 and libvpx.
+func androidEncoders(codec string) []encoderSpec {
+	out := []encoderSpec{{
+		codec:           codec,
+		name:            codec + "_mediacodec",
+		hardware:        true,
+		pixFmt:          "nv12",
+		reopenOnBitRate: true,
+		options: map[string]string{
+			"ndk_codec":    "1",
+			"bitrate_mode": "cbr",
+		},
+	}}
+	switch codec {
+	case H264:
+		out = append(out, encoderSpec{
+			codec:           H264,
+			name:            "libopenh264",
+			pixFmt:          "yuv420p",
+			reopenOnBitRate: true,
+			options: map[string]string{
+				"allow_skip_frames": "0",
+				"rc_mode":           "bitrate",
+			},
+		})
+	case VP8, VP9:
+		for _, spec := range vpxEncoders(codec) {
+			if !spec.hardware {
+				out = append(out, spec)
+			}
+		}
+	}
+	return out
 }
 
 // vpxEncoders returns the VP8 or VP9 encoders for the current OS: VA-API's
@@ -424,6 +464,8 @@ func hardwareDecodeDevices() []string {
 		return []string{"d3d11va"}
 	case "linux":
 		return []string{"vaapi", "cuda"}
+	case "android":
+		return []string{ffmpeg.MediaCodec}
 	}
 	return nil
 }
@@ -527,6 +569,9 @@ func needsSample(codec, hw string) bool { return codec == AV1 || codec == VP8 ||
 // software decodes it.
 func hardwareDecodes(codec, hw string) bool {
 	if !needsSample(codec, hw) {
+		if hw == ffmpeg.MediaCodec {
+			return ffmpeg.HasDecoder(codec + "_mediacodec")
+		}
 		return ffmpeg.DecoderSupportsHW(codec, hw)
 	}
 	if samples[codec] == nil {

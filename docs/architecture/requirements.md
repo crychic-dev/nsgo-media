@@ -50,7 +50,6 @@ In the [roadmap](https://github.com/nsgo-dev/nsgo-media/issues/2)'s order:
 - Recording, capture or transcoding in the player (encoding is exposed only to other NSGo apps and modules, through `codec` and `mediafile`).
 - DRM, disc images and protocol receivers such as DLNA or AirPlay.
 - Rendering subtitles into the picture, and ASS styling beyond text.
-- Android, set aside for now.
 - The web and mini programs.
 
 ## Constraints

@@ -18,9 +18,12 @@ const EnvDir = "NSGO_MEDIA_FFMPEG"
 // FileName is the file a library has on goos at a major version, as
 // FFmpeg's build names it: libavutil.61.dylib, avutil-61.dll or
 // libavutil.so.61, and on iOS the binary of the framework tools/ffmpeg
-// makes, libavutil.framework/libavutil, whose major the loader checks.
+// makes, libavutil.framework/libavutil, whose major the loader checks. An
+// Android build names it libavutil.so, as an APK holds only such names.
 func FileName(goos, lib string, major int) string {
 	switch goos {
+	case "android":
+		return fmt.Sprintf("lib%s.so", lib)
 	case "ios":
 		return fmt.Sprintf("lib%s.framework/lib%s", lib, lib)
 	case "darwin":
