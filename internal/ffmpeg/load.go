@@ -46,6 +46,13 @@ func Load() error {
 // system's search, once Load succeeded.
 func Dir() string { return loadedAt }
 
+// OpenLibrary opens a shared library the way FFmpeg's are opened, for a
+// library beside them.
+func OpenLibrary(name string) (uintptr, error) { return dlopen(name) }
+
+// Symbol looks up name in a library OpenLibrary opened.
+func Symbol(h uintptr, name string) (uintptr, error) { return dlsym(h, name) }
+
 func load() error {
 	var tried []string
 	for _, dir := range library.Dirs() {
