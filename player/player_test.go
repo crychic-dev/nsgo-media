@@ -180,6 +180,47 @@ func TestPlayerExternalAudioWithHeaders(t *testing.T) {
 	play(t, app, 3*time.Second, func() bool { return p.State() == Ended })
 }
 
+// A stream the app reads itself plays and seeks as a file does, and one
+// naming other resources reaches none of them.
+func TestPlayerOpenStream(t *testing.T) {
+	data, err := os.ReadFile(fixture(t, "av.mkv"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	playlist := "#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXTINF:2,\n" + fixture(t, "av.mkv") + "\n#EXT-X-ENDLIST\n"
+	// The same playlist as a file opens its segment, so the stream's
+	// refusal is the stream's.
+	listed := filepath.Join(t.TempDir(), "list.m3u8")
+	if err := os.WriteFile(listed, []byte(playlist), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var p, hostile, file *Player
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		p = New(cx)
+		p.openOutput = silent
+		p.OpenStream(bytes.NewReader(data))
+		p.Play()
+		hostile = New(cx)
+		hostile.openOutput = silent
+		hostile.OpenStream(strings.NewReader(playlist))
+		file = New(cx)
+		file.openOutput = silent
+		file.Open(listed)
+		return View{Player: p}
+	})
+	play(t, app, 3*time.Second, func() bool {
+		return p.State() == Playing && hostile.State() == Failed && file.State() == Paused
+	})
+	if info := p.Info(); info == nil || len(info.Tracks) != 4 || info.Duration < time.Second || !info.Seekable {
+		t.Fatalf("info %+v", info)
+	}
+	p.Seek(1500*time.Millisecond, Exact)
+	play(t, app, 3*time.Second, func() bool { return p.State() == Ended })
+	if p.Position() < 1900*time.Millisecond {
+		t.Errorf("ended at %v", p.Position())
+	}
+}
+
 // The session is held while the app wants the player playing.
 func TestPlayerHoldsTheSessionWhilePlaying(t *testing.T) {
 	var p *Player
