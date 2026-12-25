@@ -269,7 +269,7 @@ func (s videoSpec) encoderOptions(q int, bitrate int64) (opts map[string]string,
 // a channel.
 func audioCodec(container string) (name string, perChannel int) {
 	switch container {
-	case WebM:
+	case WebM, Ogg:
 		return "libopus", 64_000
 	case MP3:
 		return "libmp3lame", 96_000
