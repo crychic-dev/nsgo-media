@@ -1,6 +1,6 @@
 module github.com/nsgo-dev/nsgo-media
 
-go 1.27.5
+go 1.27.4
 
 require (
 	github.com/ebitengine/purego v0.11.3
