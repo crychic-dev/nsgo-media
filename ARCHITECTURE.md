@@ -6,7 +6,7 @@ NSGo Media is a Go module that NSGo apps import. A player reads a source with FF
 
 | Package | Responsibility |
 | --- | --- |
-| `player` | The public player API: a `Player`, its commands, its state as signals, tracks and cues, and `View`, which draws its picture, through a `gpu` view where pictures stay on the GPU |
+| `player` | The public player API: a `Player`, its commands, its state as signals, tracks and cues, and `View`, which draws its picture, as the toolkit's DMA-BUF textures on Linux and through a `gpu` view elsewhere where pictures stay on the GPU |
 | `codec` | The public low-latency codec API: H.264, HEVC, AV1, VP8 and VP9 access units without B-frames from BGRA or NV12 frames and back, or into the hardware decoder's own frames for a `gpu` view to import, probing the machine's encoders and decoders, and Opus packets from PCM and back |
 | `mediafile` | The public file API: writing MP4, MOV, WebM, M4A, AAC and MP3 files, reading a video file's exact picture at a time, trimming without re-encoding, and decoding audio to PCM |
 | `internal/ffmpeg` | The binding of FFmpeg's C API through purego, checked against the library's version as it loads |

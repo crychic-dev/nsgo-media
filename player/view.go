@@ -22,9 +22,10 @@ const (
 )
 
 // View draws a player's picture in its box. Children draw above the
-// picture, as do views placed after it: the picture is an image view, or
-// a GPU view for pictures decoded on the GPU (Windows, Linux, macOS and
-// iOS) and HDR pictures (macOS and iOS), never a native window.
+// picture, as do views placed after it: the picture is an image view, a
+// frame view drawing pictures decoded on the GPU as the toolkit's
+// textures (Linux), or a GPU view for those (Windows, macOS and iOS) and
+// HDR pictures (macOS and iOS), never a native window.
 type View struct {
 	Player *Player
 	Fit    Fit
@@ -40,9 +41,10 @@ type View struct {
 // viewSize is one mounted view: its size in pixels, for the converter,
 // and its GPU view, nil where it has none.
 type viewSize struct {
-	w, h int
-	gpu  *gpuPicture
-	kind pipeline.GPUKind // the pictures its GPU view imports
+	w, h   int
+	gpu    *gpuPicture
+	frames *framePicture
+	kind   pipeline.GPUKind // the pictures its GPU or frame view imports
 }
 
 // Render implements core.Node.
@@ -54,6 +56,9 @@ func (v View) Render(cx *core.Scope) core.Node {
 		delete(p.views, size)
 		if size.gpu != nil {
 			size.gpu.drop()
+		}
+		if size.frames != nil {
+			size.frames.drop()
 		}
 		p.updateOutputSize()
 	})
@@ -89,7 +94,12 @@ func (v View) Render(cx *core.Scope) core.Node {
 		ElementsHidden: true,
 	}
 	children := []core.Node{picture}
-	if gpuTarget(cx.Env()) {
+	if frameTarget() {
+		fp := &framePicture{p: p, sink: core.NewFrameSink()}
+		size.frames, size.kind = fp, pipeline.GPUDMABuf
+		p.updateGPU()
+		children = []core.Node{core.FrameView{Sink: fp.sink, ResizeMode: core.Stretch, StyleFunc: place}, picture}
+	} else if gpuTarget(cx.Env()) {
 		mountGPU := func(gx *core.Scope, cs gpu.ColorSpace) core.Node {
 			g := &gpuPicture{p: p, cx: gx, size: size}
 			size.gpu = g
@@ -188,6 +198,9 @@ func (p *Player) drawGPU(f *pipeline.Frame) {
 	for s := range p.views {
 		if s.gpu != nil {
 			s.gpu.draw(f)
+		}
+		if s.frames != nil {
+			s.frames.draw(f)
 		}
 	}
 }
