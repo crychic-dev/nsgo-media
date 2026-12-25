@@ -48,7 +48,31 @@ type AudioEncoderConfig struct {
 	// 60 ms; defaults to 10 ms. Shorter frames lower the latency and raise
 	// the overhead per second.
 	FrameDuration time.Duration
+	// Application is how libopus codes: LowDelay, the default, codes all
+	// audio alike with 2.5 ms of lookahead; Voice favours speech over a
+	// lossy network, and Music other sound, each with 6.5 ms.
+	Application Application
+	// FEC codes each Voice packet with a coarse copy of the one before,
+	// which a decoder recovers a lost packet from (AudioDecoder.DecodeLost).
+	FEC bool
+	// DTX sends a packet only every 400 ms of silence.
+	DTX bool
+	// PacketLoss is the percentage of packets the network is expected to
+	// lose, which FEC spends bits on.
+	PacketLoss int
 }
+
+// Application is how an Opus encoder codes.
+type Application int
+
+const (
+	// LowDelay is CELT only, for the lowest latency.
+	LowDelay Application = iota
+	// Voice favours speech, as calls carry.
+	Voice
+	// Music favours other sound, such as a shared screen's.
+	Music
+)
 
 // AudioPacket is one encoded audio frame.
 type AudioPacket struct {
@@ -152,17 +176,33 @@ func NewAudioEncoder(cfg AudioEncoderConfig) (*AudioEncoder, error) {
 
 func (e *AudioEncoder) open() (*ffmpeg.Encoder, error) {
 	ms := float64(e.cfg.FrameDuration) / float64(time.Millisecond)
+	opts := map[string]string{
+		"application":    "lowdelay",
+		"vbr":            "constrained",
+		"frame_duration": strconv.FormatFloat(ms, 'f', -1, 64),
+	}
+	switch e.cfg.Application {
+	case Voice:
+		opts["application"], opts["vbr"] = "voip", "on"
+	case Music:
+		opts["application"], opts["vbr"] = "audio", "on"
+	}
+	if e.cfg.FEC {
+		opts["fec"] = "1"
+	}
+	if e.cfg.DTX {
+		opts["dtx"] = "1"
+	}
+	if e.cfg.PacketLoss > 0 {
+		opts["packet_loss"] = strconv.Itoa(min(e.cfg.PacketLoss, 100))
+	}
 	return ffmpeg.NewAudioEncoder(ffmpeg.AudioEncoderConfig{
 		Name:         opusEncoder,
 		SampleRate:   e.cfg.SampleRate,
 		Channels:     e.cfg.Channels,
 		SampleFormat: e.format,
 		BitRate:      int64(e.cfg.BitRate),
-		Options: map[string]string{
-			"application":    "lowdelay",
-			"vbr":            "constrained",
-			"frame_duration": strconv.FormatFloat(ms, 'f', -1, 64),
-		},
+		Options:      opts,
 	})
 }
 
@@ -374,6 +414,7 @@ type AudioDecoderConfig struct {
 // for concurrent use.
 type AudioDecoder struct {
 	cfg    AudioDecoderConfig
+	loss   *lossDecoder // libopus, where it decodes instead of FFmpeg
 	dec    *ffmpeg.Decoder
 	pkt    *ffmpeg.Packet
 	frame  *ffmpeg.Frame
@@ -403,6 +444,11 @@ func NewAudioDecoder(cfg AudioDecoderConfig) (*AudioDecoder, error) {
 	}
 	if err := ffmpeg.Load(); err != nil {
 		return nil, err
+	}
+	if slices.Contains(opusRates, cfg.SampleRate) {
+		if loss := newLossDecoder(cfg.SampleRate, cfg.Channels); loss != nil {
+			return &AudioDecoder{cfg: cfg, loss: loss}, nil
+		}
 	}
 	dec, err := ffmpeg.NewRawAudioDecoder(cfg.Codec, 48000, cfg.Channels)
 	if err != nil {
@@ -438,6 +484,9 @@ func (d *AudioDecoder) Decode(packet []byte) ([]float32, error) {
 	if len(packet) == 0 {
 		return nil, nil
 	}
+	if d.loss != nil {
+		return d.loss.decode(packet, false, 0)
+	}
 	if err := d.pkt.SetData(packet); err != nil {
 		return nil, err
 	}
@@ -464,6 +513,23 @@ func (d *AudioDecoder) Decode(packet []byte) ([]float32, error) {
 	}
 }
 
+// DecodeLost returns samples samples a channel standing in for a lost
+// packet: recovered from next, the packet after it, when next carries FEC,
+// else concealed from what came before. Where libopus is not a library
+// of its own beside FFmpeg's, nothing is recovered and they are silence.
+func (d *AudioDecoder) DecodeLost(next []byte, samples int) ([]float32, error) {
+	if d.closed {
+		return nil, errors.New("codec: audio decoder is closed")
+	}
+	if samples <= 0 {
+		return nil, nil
+	}
+	if d.loss == nil {
+		return make([]float32, samples*d.cfg.Channels), nil
+	}
+	return d.loss.decode(next, len(next) > 0, samples)
+}
+
 // DecodeInt16 is Decode giving signed 16-bit samples.
 func (d *AudioDecoder) DecodeInt16(packet []byte) ([]int16, error) {
 	samples, err := d.Decode(packet)
@@ -479,7 +545,12 @@ func (d *AudioDecoder) DecodeInt16(packet []byte) ([]int16, error) {
 
 // Reset drops the decoder's state, as before a stream that starts again.
 func (d *AudioDecoder) Reset() {
-	if !d.closed {
+	switch {
+	case d.closed:
+	case d.loss != nil:
+		d.loss.close()
+		d.loss = newLossDecoder(d.cfg.SampleRate, d.cfg.Channels)
+	default:
 		d.dec.Flush()
 		d.res.Reset()
 	}
@@ -491,6 +562,10 @@ func (d *AudioDecoder) Close() error {
 		return nil
 	}
 	d.closed = true
+	if d.loss != nil {
+		d.loss.close()
+		d.loss = nil
+	}
 	if d.res != nil {
 		d.res.Close()
 		d.res = nil
