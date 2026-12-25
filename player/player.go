@@ -104,6 +104,49 @@ type Option func(*Player)
 // Software turns hardware video decoding off.
 func Software() Option { return func(p *Player) { p.software = true } }
 
+// AudioDevice is an output the app opens for the player's sound, such as
+// one on a device the user chose: the player's clock is its Played count.
+type AudioDevice interface {
+	// Played is how many frames the device has played since it opened; it
+	// holds while paused.
+	Played() int64
+	// SetPaused stops and resumes asking for samples.
+	SetPaused(paused bool)
+	// Close stops the output; fill is not called once it returns.
+	Close()
+}
+
+// AudioDeviceFormat is the format the player renders an AudioDevice's
+// samples in, interleaved float32.
+const (
+	AudioDeviceRate     = 48000
+	AudioDeviceChannels = 2
+)
+
+// WithAudioDevice has the player play its sound through the outputs open
+// makes instead of the system's default device. open gets fill, which
+// writes the next AudioDeviceRate Hz, AudioDeviceChannels channel samples
+// into all of dst, silence where there is nothing to play; it runs on the
+// device's thread and never waits for the engine. Passthrough to a
+// receiver stays the system's.
+func WithAudioDevice(open func(fill func(dst []float32)) (AudioDevice, error)) Option {
+	return func(p *Player) {
+		p.openOutput = func(fill audioout.Fill) (audioout.Output, error) {
+			d, err := open(fill)
+			if err != nil {
+				return nil, err
+			}
+			return appDevice{d}, nil
+		}
+	}
+}
+
+// appDevice is an AudioDevice as an audioout.Output.
+type appDevice struct{ AudioDevice }
+
+func (appDevice) Rate() int     { return AudioDeviceRate }
+func (appDevice) Channels() int { return AudioDeviceChannels }
+
 // New makes a player owned by cx, closed when cx is disposed.
 func New(cx *core.Scope, opts ...Option) *Player {
 	p := &Player{
