@@ -12,6 +12,7 @@ func TestFileName(t *testing.T) {
 		{"windows", "avutil-61.dll"},
 		{"linux", "libavutil.so.61"},
 		{"ios", "libavutil.framework/libavutil"},
+		{"android", "libavutil.so"},
 	} {
 		if got := FileName(c.goos, "avutil", 61); got != c.want {
 			t.Errorf("FileName(%s) = %s, want %s", c.goos, got, c.want)

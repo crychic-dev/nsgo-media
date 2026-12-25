@@ -428,6 +428,8 @@ func hardwareDevice() string {
 		return "d3d11va"
 	case "linux":
 		return "vaapi"
+	case "android":
+		return ffmpeg.MediaCodec
 	}
 	return ""
 }

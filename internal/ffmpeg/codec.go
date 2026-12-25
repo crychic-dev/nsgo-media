@@ -15,6 +15,19 @@ type Decoder struct {
 	HWDevice string
 }
 
+// MediaCodec is the hwDevice NewDecoder and NewRawDecoder take for
+// Android's hardware decoders: FFmpeg's <codec>_mediacodec decoders, which
+// give pictures in memory through the NDK's AMediaCodec and need no device.
+const MediaCodec = "mediacodec"
+
+// mediaCodecDecoder finds codec's MediaCodec decoder.
+func mediaCodecDecoder(codec string) (*Codec, error) {
+	if d := avcodecFindDecoderByNm(codec + "_mediacodec"); d != nil {
+		return d, nil
+	}
+	return nil, fmt.Errorf("ffmpeg: %s cannot decode on %s", codec, MediaCodec)
+}
+
 // NewDecoder opens a decoder for par's codec, with threads threads (0 for
 // FFmpeg's choice) and, when hwDevice names one, on that hardware device
 // type ("videotoolbox", "d3d11va", "vaapi", "cuda"), whose pool keeps extraHW
@@ -26,7 +39,13 @@ func NewDecoder(par *CodecParameters, tb Rational, threads int, hwDevice string,
 		return nil, fmt.Errorf("ffmpeg: no decoder for %s", par.CodecName())
 	}
 	d := &Decoder{}
-	if hwDevice != "" {
+	if hwDevice == MediaCodec {
+		mc, err := mediaCodecDecoder(par.CodecName())
+		if err != nil {
+			return nil, err
+		}
+		codec, d.HWDevice = mc, MediaCodec
+	} else if hwDevice != "" {
 		typ := avHwdeviceFindType(hwDevice)
 		if typ <= 0 || !codecSupportsDevice(codec, typ) {
 			return nil, fmt.Errorf("ffmpeg: %s cannot decode on %s", par.CodecName(), hwDevice)
@@ -70,7 +89,13 @@ func NewRawDecoder(codecName string, threads int, hwDevice string, extraHW int) 
 		return nil, fmt.Errorf("ffmpeg: no decoder for %s", codecName)
 	}
 	d := &Decoder{}
-	if hwDevice != "" {
+	if hwDevice == MediaCodec {
+		mc, err := mediaCodecDecoder(codecName)
+		if err != nil {
+			return nil, err
+		}
+		codec, d.HWDevice = mc, MediaCodec
+	} else if hwDevice != "" {
 		typ := avHwdeviceFindType(hwDevice)
 		if typ <= 0 || !codecSupportsDevice(codec, typ) {
 			return nil, fmt.Errorf("ffmpeg: %s cannot decode on %s", codecName, hwDevice)

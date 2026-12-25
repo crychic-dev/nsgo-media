@@ -13,7 +13,7 @@ NSGo Media is a Go module that NSGo apps import. A player reads a source with FF
 | `internal/ffmpeg/library` | Finding the FFmpeg libraries, and the `nsgo-natives.yaml` that declares the published libraries for `nsgo build` |
 | `internal/pipeline` | Sources, HLS and DASH read in Go, demuxing, bounded queues, decoders and their hardware fallback, hardware pictures shared with views, stepping history, snapshots and the clock |
 | `internal/gpuframe` | Sharing hardware decoders' pictures with a GPU device for `internal/pipeline` and `codec`: CVPixelBuffers, shared D3D11 textures and DMA-BUFs |
-| `internal/audioout` | Audio output: CoreAudio on macOS, WASAPI on Windows, PulseAudio on Linux, each with PCM and IEC 61937 passthrough, and an AudioQueue on iOS |
+| `internal/audioout` | Audio output: CoreAudio on macOS, WASAPI on Windows, PulseAudio on Linux, each with PCM and IEC 61937 passthrough, an AudioQueue on iOS and AAudio on Android |
 | `internal/stats` | Counting the demo's and NSGo Player's use in Umami, never from `nsgo dev` builds or tests |
 | `tools/ffmpeg` | Building FFmpeg's LGPL shared libraries and iOS frameworks, and preparing the release they are published in |
 | `examples/demo` | A player app with its own controls, showing how an app drives the core |
