@@ -13,8 +13,8 @@ import (
 
 // EncoderConfig configures a low-latency video encoder.
 type EncoderConfig struct {
-	// Codec is the target codec name: H264, HEVC, AV1 or VP8; defaults to
-	// H264 when empty.
+	// Codec is the target codec name: H264, HEVC, AV1, VP8 or VP9; defaults to H264
+	// when empty.
 	Codec string
 	// Width and Height are the picture dimensions in pixels (must be positive
 	// and even for 4:2:0 encoding).
@@ -59,7 +59,7 @@ type Encoder struct {
 // encoders and falling back to available alternatives unless cfg.Name or
 // cfg.SoftwareOnly restricts the choice. On Linux it takes NVIDIA's NVENC
 // before VAAPI, so a machine with both GPUs encodes on NVIDIA's. AV1 falls
-// back to libaom, except on iOS, and VP8 always encodes in software.
+// back to libaom, except on iOS, and VP8 and VP9 to libvpx.
 func NewEncoder(cfg EncoderConfig) (*Encoder, error) {
 	if cfg.Codec == "" {
 		cfg.Codec = H264

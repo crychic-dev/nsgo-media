@@ -86,3 +86,23 @@ func checkSample(t *testing.T, dec *Decoder, sample []byte) {
 		t.Fatalf("Decode gave %v, %v", img, err)
 	}
 }
+
+func TestRealtimeThreadsFollowLibwebrtc(t *testing.T) {
+	for _, c := range []struct {
+		codec      string
+		w, h, cpus int
+		want       int
+	}{
+		{VP8, 1920, 1080, 16, 8},
+		{VP8, 1280, 720, 16, 3},
+		{VP8, 1280, 720, 4, 2},
+		{VP8, 640, 480, 16, 1},
+		{VP9, 1280, 720, 16, 4},
+		{VP9, 640, 360, 4, 2},
+		{VP9, 320, 180, 16, 1},
+	} {
+		if got := realtimeThreads(c.codec, c.w, c.h, c.cpus); got != c.want {
+			t.Errorf("realtimeThreads(%s, %dx%d, %d CPUs) = %d, want %d", c.codec, c.w, c.h, c.cpus, got, c.want)
+		}
+	}
+}
