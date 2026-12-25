@@ -177,8 +177,14 @@ func (p *Pipeline) decodeVideo(dec *ffmpeg.Decoder, stream int) {
 			dec.Flush()
 		} else {
 			err = dec.Send(it.pkt)
+			// The decoder gives out frames before it takes more.
+			for ffmpeg.IsAgain(err) && p.genA.Load() == gen && !p.stopped() {
+				if err = receive(); err == nil {
+					err = dec.Send(it.pkt)
+				}
+			}
 			if ffmpeg.IsAgain(err) {
-				err = nil
+				err = nil // a seek or Close drops the packet
 			}
 			if err == nil || errors.Is(err, ffmpeg.ErrInvalidData) {
 				err = receive()
@@ -636,8 +642,16 @@ func (p *Pipeline) decodeAudio(dec *ffmpeg.Decoder, track int) {
 		}
 		if packer != nil {
 			pack(it.pkt)
-		} else if err := dec.Send(it.pkt); err == nil || ffmpeg.IsAgain(err) {
-			process()
+		} else {
+			err := dec.Send(it.pkt)
+			// The decoder gives out frames before it takes more.
+			for ffmpeg.IsAgain(err) && p.genA.Load() == gen && !p.stopped() {
+				process()
+				err = dec.Send(it.pkt)
+			}
+			if err == nil {
+				process()
+			}
 		}
 		freeItem(it)
 	}
