@@ -40,10 +40,15 @@ func capabilitiesOf(caps []codec.Capability, c string) []codec.Capability {
 
 // hasParameterSets reports whether a keyframe's access unit carries what a
 // decoder joining there needs: H.264's SPS and PPS, HEVC's VPS, SPS and
-// PPS, AV1's sequence header or VP8's keyframe header.
+// PPS, AV1's sequence header, or a VP8 or VP9 key frame, which carries its
+// size and probabilities itself.
 func hasParameterSets(c string, data []byte) bool {
-	if c == codec.VP8 {
-		return len(data) > 10 && data[0]&1 == 0 && data[3] == 0x9d && data[4] == 0x01 && data[5] == 0x2a
+	switch c {
+	case codec.VP8:
+		// RFC 6386 9.1: a frame tag whose first bit is 0, then the start code.
+		return len(data) >= 6 && data[0]&1 == 0 && data[3] == 0x9d && data[4] == 0x01 && data[5] == 0x2a
+	case codec.VP9:
+		return vp9KeyFrame(data)
 	}
 	found := map[int]bool{}
 	if c == codec.AV1 {
@@ -155,7 +160,7 @@ func TestCodecCapabilities(t *testing.T) {
 	}
 	for _, list := range [][]codec.Capability{encs, decs} {
 		// Each codec's capabilities come together, hardware first.
-		order := map[string]int{codec.H264: 0, codec.HEVC: 1, codec.AV1: 2, codec.VP8: 3}
+		order := map[string]int{codec.H264: 0, codec.HEVC: 1, codec.AV1: 2, codec.VP8: 3, codec.VP9: 4}
 		last, sawSoftware := -1, map[string]bool{}
 		for _, cap := range list {
 			if _, ok := order[cap.Codec]; !ok {
@@ -192,19 +197,45 @@ func TestCodecCapabilities(t *testing.T) {
 			t.Errorf("Decoders lists no VideoToolbox HEVC decoder: %+v", decs)
 		}
 	}
-	for _, c := range []string{codec.H264, codec.HEVC, codec.AV1, codec.VP8} {
+	for _, c := range []string{codec.H264, codec.HEVC, codec.AV1, codec.VP8, codec.VP9} {
 		t.Logf("%s encoders: %+v", c, capabilitiesOf(encs, c))
 		t.Logf("%s decoders: %+v", c, capabilitiesOf(decs, c))
 	}
 }
 
 func TestUnsupportedCodec(t *testing.T) {
-	if _, err := codec.NewEncoder(codec.EncoderConfig{Codec: "vp9", Width: 64, Height: 64}); err == nil {
-		t.Error("NewEncoder took codec vp9")
+	if _, err := codec.NewEncoder(codec.EncoderConfig{Codec: "mpeg2video", Width: 64, Height: 64}); err == nil {
+		t.Error("NewEncoder took codec mpeg2video")
 	}
-	if _, err := codec.NewDecoder(codec.DecoderConfig{Codec: "vp9"}); err == nil {
-		t.Error("NewDecoder took codec vp9")
+	if _, err := codec.NewDecoder(codec.DecoderConfig{Codec: "mpeg2video"}); err == nil {
+		t.Error("NewDecoder took codec mpeg2video")
 	}
+}
+
+// vp9KeyFrame reports whether data starts with a VP9 key frame (VP9
+// bitstream spec 6.2, uncompressed_header): frame marker 2, the profile,
+// no shown existing frame, then frame_type 0.
+func vp9KeyFrame(data []byte) bool {
+	if len(data) == 0 {
+		return false
+	}
+	bits, pos := data[0], 7
+	read := func() int {
+		b := int(bits>>uint(pos)) & 1
+		pos--
+		return b
+	}
+	if read()<<1|read() != 2 {
+		return false
+	}
+	profile := read() | read()<<1
+	if profile == 3 {
+		read() // reserved zero
+	}
+	if read() == 1 { // show_existing_frame
+		return false
+	}
+	return read() == 0
 }
 
 // TestCodecRoundTrip encodes with every encoder Encoders reports and decodes with every decoder of the codec: no frame is
@@ -220,7 +251,7 @@ func TestCodecRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Decoders: %v", err)
 	}
-	for _, c := range []string{codec.H264, codec.HEVC, codec.AV1, codec.VP8} {
+	for _, c := range []string{codec.H264, codec.HEVC, codec.AV1, codec.VP8, codec.VP9} {
 		t.Run(c, func(t *testing.T) {
 			caps := capabilitiesOf(encs, c)
 			if len(caps) == 0 {

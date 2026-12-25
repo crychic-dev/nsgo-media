@@ -14,8 +14,8 @@ import (
 
 // DecoderConfig configures a low-latency video decoder.
 type DecoderConfig struct {
-	// Codec is the stream codec name: H264, HEVC, AV1 or VP8; defaults to
-	// H264 when empty.
+	// Codec is the stream codec name: H264, HEVC, AV1, VP8 or VP9; defaults to H264
+	// when empty.
 	Codec string
 	// SoftwareOnly skips hardware acceleration and decodes in software.
 	SoftwareOnly bool
@@ -352,8 +352,18 @@ func (d *Decoder) feed(unit []byte) (bool, error) {
 	if err != nil {
 		return false, err
 	}
+	if d.codec == VP8 && d.frame.ColorSpace() == colorSpaceUnspecified {
+		// A VP8 stream names no matrix; its encoders use BT.601.
+		d.frame.SetColor(ffmpeg.ColorSpaceBT470BG, d.frame.ColorRange() == colorRangeFull)
+	}
 	return d.frame.Width() > 0 && d.frame.Height() > 0, nil
 }
+
+// AVColorSpace's unspecified matrix and AVColorRange's full range.
+const (
+	colorSpaceUnspecified = 2
+	colorRangeFull        = 2
+)
 
 // surfaceShape is a hardware frame's size and format.
 type surfaceShape struct {

@@ -27,11 +27,12 @@ const (
 	HEVC = "hevc"
 	AV1  = "av1"
 	VP8  = "vp8"
+	VP9  = "vp9"
 )
 
 // codecs are the codecs the package handles, in the order Encoders and
 // Decoders report them.
-var codecs = []string{H264, HEVC, AV1, VP8}
+var codecs = []string{H264, HEVC, AV1, VP8, VP9}
 
 func supported(codec string) bool { return slices.Contains(codecs, codec) }
 
@@ -100,7 +101,7 @@ type AccessUnit struct {
 
 // Capability describes an encoder or decoder available on this machine.
 type Capability struct {
-	// Codec is the standard codec name: H264, HEVC, AV1 or VP8.
+	// Codec is the standard codec name: H264, HEVC, AV1, VP8 or VP9.
 	Codec string
 	// Name is the underlying FFmpeg encoder, decoder or hardware device
 	// name (e.g. "h264_videotoolbox", "hevc_nvenc", "av1_qsv",

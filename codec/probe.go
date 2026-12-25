@@ -22,6 +22,9 @@ type encoderSpec struct {
 	pixFmt          string
 	options         map[string]string
 	reopenOnBitRate bool // true if the encoder reads avctx.bit_rate only as it opens
+	// realtimeThreads sets the thread count libwebrtc gives a real-time
+	// encoder of the codec at the picture's size, for libvpx.
+	realtimeThreads bool
 	// probe encodes a frame before the encoder counts as open: Media
 	// Foundation opens transforms that refuse every frame, as Windows on
 	// ARM's HEVC Video Extension does.
@@ -43,8 +46,8 @@ func platformEncoders(codec string) []encoderSpec {
 		return hevcAV1Encoders(codec)
 	case AV1:
 		return append(hevcAV1Encoders(codec), libaom)
-	case VP8:
-		return []encoderSpec{libvpx}
+	case VP8, VP9:
+		return vpxEncoders(codec)
 	}
 	return nil
 }
@@ -68,22 +71,6 @@ func nvenc(codec string) encoderSpec {
 	}
 }
 
-// libvpx is the software VP8 encoder of every platform, with the speed
-// WebRTC gives it on desktops.
-var libvpx = encoderSpec{
-	codec:           VP8,
-	name:            "libvpx",
-	pixFmt:          "yuv420p",
-	reopenOnBitRate: true,
-	cbr:             true,
-	threads:         4,
-	options: map[string]string{
-		"deadline":      "realtime",
-		"cpu-used":      "-6",
-		"lag-in-frames": "0",
-	},
-}
-
 // libaom is the software AV1 encoder, which the libraries lack on iOS. As
 // tuned for screens it keeps text sharp at the same rate, and gives up
 // little on a camera's pictures. libaom can change its rate while it runs,
@@ -103,6 +90,95 @@ var libaom = encoderSpec{
 		// FFmpeg's own tile-columns fails for pictures too narrow for two.
 		"aom-params": "cpu-used=10:tune-content=screen:tile-columns=1",
 	},
+}
+
+// vpxEncoders returns the VP8 or VP9 encoders for the current OS: VA-API's
+// and Quick Sync's where they encode the codec, then libvpx in real-time
+// mode at a constant bit rate, tuned as libwebrtc tunes it
+// (libvpx_vp8_encoder.cc and libvpx_vp9_encoder.cc, m125): no lag, no
+// alternate reference frames, and an undershoot that lets a quiet scene take
+// fewer bits.
+func vpxEncoders(codec string) []encoderSpec {
+	var out []encoderSpec
+	switch runtime.GOOS {
+	case "linux":
+		out = append(out, encoderSpec{
+			codec:           codec,
+			name:            codec + "_vaapi",
+			hardware:        true,
+			hwDevice:        "vaapi",
+			hwFormat:        "vaapi",
+			pixFmt:          "nv12",
+			reopenOnBitRate: true,
+			options: map[string]string{
+				"async_depth": "1",
+				"rc_mode":     "CBR",
+			},
+		})
+	case "windows":
+		if codec == VP9 {
+			out = append(out, encoderSpec{
+				codec:    codec,
+				name:     "vp9_qsv",
+				hardware: true,
+				pixFmt:   "nv12",
+				options: map[string]string{
+					"preset":      "veryfast",
+					"async_depth": "1",
+				},
+			})
+		}
+	}
+	name, speed := "libvpx", "-6"
+	opts := map[string]string{}
+	if codec == VP9 {
+		name, speed = "libvpx-vp9", "7"
+		opts["row-mt"] = "1"
+	}
+	maps.Copy(opts, map[string]string{
+		"deadline":       "realtime",
+		"cpu-used":       speed,
+		"lag-in-frames":  "0",
+		"auto-alt-ref":   "0",
+		"undershoot-pct": "100",
+		"overshoot-pct":  "15",
+		"max-intra-rate": "300",
+	})
+	return append(out, encoderSpec{
+		codec:           codec,
+		name:            name,
+		pixFmt:          "yuv420p",
+		reopenOnBitRate: true,
+		cbr:             true,
+		realtimeThreads: true,
+		options:         opts,
+	})
+}
+
+// realtimeThreads is the thread count libwebrtc gives a real-time libvpx
+// encoder of codec at w×h on cpus processors (NumberOfThreads in
+// libvpx_vp8_encoder.cc and libvpx_vp9_encoder.cc, m125): past it,
+// threads add CPU time faster than they take latency off a frame.
+func realtimeThreads(codec string, w, h, cpus int) int {
+	px := w * h
+	if codec == VP9 {
+		switch {
+		case px >= 1280*720 && cpus > 4:
+			return 4
+		case px >= 640*360 && cpus > 2:
+			return 2
+		}
+		return 1
+	}
+	switch {
+	case px >= 1920*1080 && cpus > 8:
+		return 8
+	case px > 640*480 && cpus >= 6:
+		return 3
+	case px > 640*480 && cpus >= 3:
+		return 2
+	}
+	return 1
 }
 
 func h264Encoders() []encoderSpec {
@@ -353,7 +429,7 @@ func hardwareDecodeDevices() []string {
 }
 
 // Encoders probes the machine's available video encoders of every codec
-// (H264, HEVC, AV1, then VP8), each codec's ordered with preferred hardware
+// (H264, HEVC, AV1, VP8, then VP9), each codec's ordered with preferred hardware
 // encoders first and software fallbacks after. Each reported encoder has
 // been verified to open on the current system, which takes a few tenths of a
 // second on every call where there is an NVIDIA GPU.
@@ -392,8 +468,8 @@ func Encoders() ([]Capability, error) {
 }
 
 // Decoders probes the machine's available video decoders of every codec
-// (H264, HEVC, AV1, then VP8), each codec's ordered with hardware acceleration
-// first and software fallback after. Hardware AV1 decoding, and any on
+// (H264, HEVC, AV1, VP8, then VP9), each codec's ordered with hardware acceleration
+// first and software fallback after. Hardware AV1 and VP8 decoding, and any on
 // NVIDIA's NVDEC (cuda), is reported only when the device decodes a sample
 // keyframe, since GPUs differ in the codecs they decode. A device is asked
 // once for the process.
@@ -428,7 +504,7 @@ func Decoders() ([]Capability, error) {
 // drives hardware, so AV1 needs libdav1d, or libaom in other builds.
 func softwareDecoder(codec string) string {
 	switch codec {
-	case H264, HEVC, VP8:
+	case H264, HEVC, VP8, VP9:
 		if ffmpeg.HasDecoder(codec) {
 			return codec
 		}
@@ -467,7 +543,7 @@ func hardwareDecodes(codec, hw string) bool {
 var sampled sync.Map
 
 // samples are the keyframes hardwareDecodes decodes.
-var samples = map[string][]byte{H264: h264Probe, HEVC: hevcProbe, AV1: av1Probe}
+var samples = map[string][]byte{H264: h264Probe, HEVC: hevcProbe, AV1: av1Probe, VP9: vp9Probe}
 
 // h264Probe is a 160×160 grey H.264 keyframe with its parameter sets,
 // encoded by OpenH264.
@@ -513,6 +589,14 @@ var av1Probe = []byte{
 	0x43, 0xe3, 0x55, 0x4b, 0xb8, 0x7f, 0xd7, 0x35, 0xab, 0xb5, 0x29, 0xb3,
 	0xfd, 0x3e, 0x2c, 0x6c, 0xe5, 0xf8, 0x9c, 0xb9, 0xef, 0x05, 0xa8, 0xe7,
 	0x71, 0xa1, 0x86, 0xff, 0xb8, 0x92, 0x19, 0xe5, 0x03, 0x14, 0x80,
+}
+
+// vp9Probe is a 160×160 grey VP9 keyframe, encoded by libvpx-vp9.
+var vp9Probe = []byte{
+	0x82, 0x49, 0x83, 0x42, 0x00, 0x09, 0xf0, 0x09, 0xf6, 0x06, 0x38, 0x24,
+	0x1c, 0x18, 0x42, 0x00, 0x00, 0x20, 0x40, 0x00, 0x6b, 0x38, 0xf7, 0xa6,
+	0x9b, 0x00, 0x4e, 0x0a, 0x70, 0x1a, 0x3c, 0xae, 0xda, 0x2c, 0x7b, 0x1a,
+	0x63, 0x00,
 }
 
 // decodesOnHardware reports whether unit decodes to a hardware frame with
@@ -625,6 +709,10 @@ func openSpec(spec encoderSpec, w, h, fps int, bitRate int64) (*ffmpeg.Encoder, 
 		opts["minrate"] = strconv.FormatInt(bitRate, 10)
 		opts["rc_init_occupancy"] = strconv.FormatInt(min(bitRate, 1<<30)/2, 10)
 	}
+	threads := min(spec.threads, runtime.NumCPU())
+	if spec.realtimeThreads {
+		threads = realtimeThreads(spec.codec, w, h, runtime.NumCPU())
+	}
 	return ffmpeg.NewEncoder(ffmpeg.EncoderConfig{
 		Name:       spec.name,
 		HWDevice:   spec.hwDevice,
@@ -637,7 +725,7 @@ func openSpec(spec encoderSpec, w, h, fps int, bitRate int64) (*ffmpeg.Encoder, 
 		GOPSize:    fps * 2,
 		ColorSpace: colorSpace(spec.codec),
 		FullRange:  false,
-		Threads:    min(spec.threads, runtime.NumCPU()),
+		Threads:    threads,
 		Options:    opts,
 	})
 }
