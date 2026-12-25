@@ -43,12 +43,12 @@ func loadLibopus() bool {
 		if ffmpeg.Load() != nil {
 			return
 		}
-		h, err := purego.Dlopen(opusLibraryName(), purego.RTLD_NOW|purego.RTLD_GLOBAL)
+		h, err := ffmpeg.OpenLibrary(opusLibraryName())
 		if err != nil {
 			return
 		}
 		for _, name := range []string{"opus_decoder_create", "opus_decode_float", "opus_decoder_destroy"} {
-			if _, err := purego.Dlsym(h, name); err != nil {
+			if _, err := ffmpeg.Symbol(h, name); err != nil {
 				return
 			}
 		}
