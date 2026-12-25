@@ -700,3 +700,49 @@ func TestPlayersKeepTheirHTTPClients(t *testing.T) {
 		t.Errorf("the app's client changed: %+v", clients[0])
 	}
 }
+
+// A device the app opens plays the sound, its Played count the clock.
+func TestPlayerPlaysThroughTheAppsDevice(t *testing.T) {
+	var dev *appTestDevice
+	var p *Player
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		p = New(cx, WithAudioDevice(func(fill func([]float32)) (AudioDevice, error) {
+			dev = &appTestDevice{fill: fill}
+			dev.out = audioout.NewNull(AudioDeviceRate, AudioDeviceChannels, func(dst []float32) {
+				fill(dst)
+				for _, s := range dst {
+					if s != 0 {
+						dev.heard.Store(true)
+						break
+					}
+				}
+			})
+			return dev, nil
+		}))
+		p.Open(fixture(t, "av.mkv"))
+		p.Play()
+		return View{Player: p}
+	})
+	play(t, app, 3*time.Second, func() bool { return p.Position() > 500*time.Millisecond })
+	if dev == nil || !dev.heard.Load() {
+		t.Fatal("the app's device played no sound")
+	}
+	p.Close()
+	if !dev.closed.Load() {
+		t.Error("Close left the app's device open")
+	}
+}
+
+type appTestDevice struct {
+	fill   func([]float32)
+	out    audioout.Output
+	heard  atomic.Bool
+	closed atomic.Bool
+}
+
+func (d *appTestDevice) Played() int64     { return d.out.Played() }
+func (d *appTestDevice) SetPaused(on bool) { d.out.SetPaused(on) }
+func (d *appTestDevice) Close() {
+	d.out.Close()
+	d.closed.Store(true)
+}
