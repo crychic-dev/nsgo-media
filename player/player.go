@@ -17,6 +17,7 @@ package player
 import (
 	"errors"
 	"image"
+	"io"
 	"net/http"
 	"runtime"
 	"time"
@@ -285,6 +286,33 @@ func ExternalAudio(source string, h http.Header) OpenOption {
 // The player is Opening until it can show the first frame, then Paused,
 // or Playing after Play.
 func (p *Player) Open(source string, opts ...OpenOption) {
+	p.open(pipeline.Source{Location: source}, opts)
+}
+
+// OpenStream opens r, a source the app reads itself such as a file it
+// decrypts as it plays, closing what was open, as Open does. An r with a
+// Size() int64 method giving its length lets the player seek from its
+// end. The demuxer opens nothing r names: no playlist's segments, keys or
+// files, as a hostile file could have it reach the network or the disk.
+//
+// The player reads r from its own goroutines until Close or the next Open
+// returns, and never closes it. A Read waiting for data still to come
+// must end, with an error, once the app stops the source.
+func (p *Player) OpenStream(r io.ReadSeeker, opts ...OpenOption) {
+	p.open(pipeline.Source{Stream: sizedStream{r}}, opts)
+}
+
+// sizedStream gives r's Size, or -1 when r has none.
+type sizedStream struct{ io.ReadSeeker }
+
+func (s sizedStream) Size() int64 {
+	if sz, ok := s.ReadSeeker.(interface{ Size() int64 }); ok {
+		return sz.Size()
+	}
+	return -1
+}
+
+func (p *Player) open(src pipeline.Source, opts []OpenOption) {
 	var cfg openConfig
 	for _, o := range opts {
 		o(&cfg)
@@ -331,7 +359,8 @@ func (p *Player) Open(source string, opts ...OpenOption) {
 	pl.SetAudioOnly(p.background)
 	p.holdSession()
 	go func() {
-		info, err := pl.OpenSources(pipeline.Source{Location: source, Header: cfg.header, Client: cfg.client}, cfg.audio)
+		src.Header, src.Client = cfg.header, cfg.client
+		info, err := pl.OpenSources(src, cfg.audio)
 		p.cx.Post(func() {
 			if seq != p.seq {
 				go pl.Close()

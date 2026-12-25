@@ -11,11 +11,15 @@ import (
 
 // Source is what a pipeline reads: a file path or an HTTP(S) URL, the
 // headers every HTTP request for it sends, and the client they go
-// through, nil for the default one.
+// through, nil for the default one; or Stream, which the app reads
+// itself.
 type Source struct {
 	Location string
 	Header   http.Header
 	Client   *http.Client
+	// Stream, when not nil, is read instead of Location, and the demuxer
+	// opens nothing else: no segment, key or file a manifest in it names.
+	Stream ffmpeg.Source
 }
 
 // input is one opened source and its demuxer's state. The first input is
@@ -51,7 +55,10 @@ func (p *Pipeline) open(src Source, base int) (*input, error) {
 	var source ffmpeg.Source
 	var opts ffmpeg.InputOptions
 	name := src.Location
-	if isURL(src.Location) {
+	if src.Stream != nil {
+		source, name = src.Stream, ""
+		opts.Options = map[string]string{"protocol_whitelist": "none"}
+	} else if isURL(src.Location) {
 		client := clientFor(src.Client)
 		h, err := newHTTPSource(p.ctx, client, src.Location, src.Header)
 		if err != nil {
