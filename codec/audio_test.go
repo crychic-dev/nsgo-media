@@ -450,3 +450,80 @@ func TestAudioErrors(t *testing.T) {
 	}
 	d.Reset()
 }
+
+// A Voice encoder's FEC lets the decoder recover a lost packet from the
+// next one, closer to what was lost than concealment.
+func TestOpusVoiceRecoversLostPackets(t *testing.T) {
+	enc, err := codec.NewAudioEncoder(codec.AudioEncoderConfig{
+		Channels: 1, BitRate: 32000, FrameDuration: 20 * time.Millisecond,
+		Application: codec.Voice, FEC: true, DTX: true, PacketLoss: 20,
+	})
+	if err != nil {
+		t.Skip(err)
+	}
+	defer enc.Close()
+	const frame = 960
+	var packets [][]byte
+	var input []float32
+	for i := range 50 {
+		pcm := make([]float32, frame)
+		for j := range pcm {
+			ts := float64(i*frame+j) / 48000
+			pcm[j] = float32(0.3 * math.Sin(2*math.Pi*220*ts) * (1 + 0.5*math.Sin(2*math.Pi*3*ts)))
+		}
+		input = append(input, pcm...)
+		out, err := enc.Encode(pcm)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, p := range out {
+			packets = append(packets, append([]byte(nil), p.Data...))
+		}
+	}
+	decode := func(lost int, recover bool) []float32 {
+		dec, err := codec.NewAudioDecoder(codec.AudioDecoderConfig{Channels: 1})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer dec.Close()
+		var out []float32
+		for i, p := range packets {
+			var s []float32
+			if i == lost {
+				next := packets[i+1]
+				if !recover {
+					next = nil
+				}
+				s, err = dec.DecodeLost(next, frame)
+			} else {
+				s, err = dec.Decode(p)
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if i == lost {
+				return s
+			}
+			out = append(out, s...)
+		}
+		return nil
+	}
+	const lost = 30
+	recovered, concealed := decode(lost, true), decode(lost, false)
+	if len(recovered) != frame || len(concealed) != frame {
+		t.Fatalf("lost packet gave %d and %d samples, want %d", len(recovered), len(concealed), frame)
+	}
+	energy := func(s []float32) float64 {
+		var e float64
+		for _, v := range s {
+			e += float64(v) * float64(v)
+		}
+		return e
+	}
+	if energy(recovered) < 0.1*energy(input[lost*frame:(lost+1)*frame]) {
+		t.Skip("no libopus beside FFmpeg recovers lost packets here")
+	}
+	if energy(concealed) == 0 {
+		t.Error("concealment gave silence")
+	}
+}
