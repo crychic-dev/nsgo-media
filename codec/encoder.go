@@ -222,7 +222,7 @@ func (e *Encoder) Encode(frame Frame, keyframe bool) (AccessUnit, error) {
 	} else {
 		e.swFrame.SetPictType(ffmpeg.PictTypeNone)
 	}
-	if err := e.enc.Send(e.swFrame); err != nil {
+	if err := e.send(); err != nil {
 		return AccessUnit{}, err
 	}
 	au, err := e.receive()
@@ -241,6 +241,32 @@ func (e *Encoder) Encode(frame Frame, keyframe bool) (AccessUnit, error) {
 		return AccessUnit{PTS: pts}, nil
 	}
 	return au, nil
+}
+
+// send submits swFrame. Android's MediaCodec encoder hands back a finished
+// unit before it takes the frame FFmpeg buffered, so the next send finds
+// that buffer full. Receiving moves the units into held until the encoder
+// takes the frame, which it reports as ErrAgain.
+func (e *Encoder) send() error {
+	for {
+		err := e.enc.Send(e.swFrame)
+		if !errors.Is(err, ffmpeg.ErrAgain) {
+			return err
+		}
+		au, err := e.receive()
+		if errors.Is(err, ffmpeg.ErrAgain) {
+			break
+		}
+		if err != nil {
+			return err
+		}
+		e.held = append(e.held, au)
+	}
+	err := e.enc.Send(e.swFrame)
+	if errors.Is(err, ffmpeg.ErrAgain) {
+		return errors.New("codec: encoder takes no frame and gives no unit")
+	}
+	return err
 }
 
 // receive copies the running encoder's next unit out of FFmpeg.
