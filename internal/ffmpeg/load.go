@@ -3,7 +3,9 @@ package ffmpeg
 import (
 	"errors"
 	"fmt"
+	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"unsafe"
@@ -46,9 +48,22 @@ func Load() error {
 // system's search, once Load succeeded.
 func Dir() string { return loadedAt }
 
-// OpenLibrary opens a shared library the way FFmpeg's are opened, for a
-// library beside them.
-func OpenLibrary(name string) (uintptr, error) { return dlopen(name) }
+// OpenLibrary opens a shared library FFmpeg's may link, by the first of names
+// that loads: from the directory Load found FFmpeg's in, else through the
+// system's search.
+func OpenLibrary(names ...string) (uintptr, error) {
+	var errs []error
+	for _, dir := range slices.Compact([]string{loadedAt, ""}) {
+		for _, name := range names {
+			h, err := dlopen(filepath.Join(dir, name))
+			if err == nil {
+				return h, nil
+			}
+			errs = append(errs, err)
+		}
+	}
+	return 0, errors.Join(errs...)
+}
 
 // Symbol looks up name in a library OpenLibrary opened.
 func Symbol(h uintptr, name string) (uintptr, error) { return dlsym(h, name) }

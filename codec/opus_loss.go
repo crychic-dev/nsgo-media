@@ -23,27 +23,30 @@ var (
 	opusDecoderDestroy func(st uintptr)
 )
 
-// opusLibraryName is libopus' file on the current OS.
-func opusLibraryName() string {
-	switch runtime.GOOS {
-	case "darwin", "ios":
-		return "libopus.0.dylib"
+// opusLibraryNames are the files libopus may have on goos: on Windows, a
+// MinGW build's name, then an MSVC build's.
+func opusLibraryNames(goos string) []string {
+	switch goos {
+	case "darwin":
+		return []string{"libopus.0.dylib"}
+	case "ios":
+		return []string{"libopus.framework/libopus"}
 	case "windows":
-		return "opus.dll"
+		return []string{"libopus-0.dll", "opus.dll"}
 	case "android":
-		return "libopus.so"
+		return []string{"libopus.so"}
 	}
-	return "libopus.so.0"
+	return []string{"libopus.so.0"}
 }
 
 // loadLibopus opens libopus, reporting whether it is there. FFmpeg's
-// libraries load first, so a libopus they link is found among them.
+// libraries load first, since libopus is looked for beside them.
 func loadLibopus() bool {
 	opusOnce.Do(func() {
 		if ffmpeg.Load() != nil {
 			return
 		}
-		h, err := ffmpeg.OpenLibrary(opusLibraryName())
+		h, err := ffmpeg.OpenLibrary(opusLibraryNames(runtime.GOOS)...)
 		if err != nil {
 			return
 		}
