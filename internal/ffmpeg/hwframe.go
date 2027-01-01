@@ -4,7 +4,7 @@ import (
 	"runtime"
 	"unsafe"
 
-	"github.com/ebitengine/purego"
+	"github.com/nsgo-dev/nsgo-media/internal/ffi"
 )
 
 // framesContext is a hardware frame's AVHWFramesContext, nil for a frame
@@ -61,12 +61,12 @@ func (f *Frame) D3D11() (s D3D11Surface, ok bool) {
 // held for good, so the goroutine stays on its thread until Unlock.
 func (s D3D11Surface) Lock() {
 	runtime.LockOSThread()
-	purego.SyscallN(uintptr(pp(s.dev, offAVD3D11VADeviceContextLock)), uintptr(pp(s.dev, offAVD3D11VADeviceContextLockCtx)))
+	ffi.SyscallN(uintptr(pp(s.dev, offAVD3D11VADeviceContextLock)), uintptr(pp(s.dev, offAVD3D11VADeviceContextLockCtx)))
 }
 
 // Unlock releases what Lock took, on the same goroutine.
 func (s D3D11Surface) Unlock() {
-	purego.SyscallN(uintptr(pp(s.dev, offAVD3D11VADeviceContextUnlock)), uintptr(pp(s.dev, offAVD3D11VADeviceContextLockCtx)))
+	ffi.SyscallN(uintptr(pp(s.dev, offAVD3D11VADeviceContextUnlock)), uintptr(pp(s.dev, offAVD3D11VADeviceContextLockCtx)))
 	runtime.UnlockOSThread()
 }
 

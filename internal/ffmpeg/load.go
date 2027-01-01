@@ -10,7 +10,7 @@ import (
 	"sync"
 	"unsafe"
 
-	"github.com/ebitengine/purego"
+	"github.com/nsgo-dev/nsgo-media/internal/ffi"
 
 	"github.com/nsgo-dev/nsgo-media/internal/ffmpeg/library"
 )
@@ -160,7 +160,7 @@ func bind(handles map[string]uintptr) (err error) {
 			*p = addr
 			continue
 		}
-		purego.RegisterFunc(s.fn, addr)
+		ffi.RegisterFunc(s.fn, addr)
 	}
 	return nil
 }
@@ -168,8 +168,8 @@ func bind(handles map[string]uintptr) (err error) {
 // ptr is a C pointer argument or result.
 type ptr = unsafe.Pointer
 
-// Hot-path C function addresses called through purego.SyscallN to avoid
-// purego.RegisterFunc's per-call reflect allocations and dispatch overhead.
+// Hot-path C function addresses called through ffi.SyscallN to avoid
+// ffi.RegisterFunc's per-call reflect allocations and dispatch overhead.
 var (
 	symAvFree                  uintptr
 	symAvFrameFree             uintptr
@@ -210,174 +210,174 @@ var (
 )
 
 func avFree(p ptr) {
-	purego.SyscallN(symAvFree, uintptr(p))
+	ffi.SyscallN(symAvFree, uintptr(p))
 }
 
 func avFrameFree(f **Frame) {
-	purego.SyscallN(symAvFrameFree, uintptr(unsafe.Pointer(f)))
+	ffi.SyscallN(symAvFrameFree, uintptr(unsafe.Pointer(f)))
 	runtime.KeepAlive(f)
 }
 
 func avFrameUnref(f *Frame) {
-	purego.SyscallN(symAvFrameUnref, uintptr(unsafe.Pointer(f)))
+	ffi.SyscallN(symAvFrameUnref, uintptr(unsafe.Pointer(f)))
 }
 
 func avFrameMoveRef(dst, src *Frame) {
-	purego.SyscallN(symAvFrameMoveRef, uintptr(unsafe.Pointer(dst)), uintptr(unsafe.Pointer(src)))
+	ffi.SyscallN(symAvFrameMoveRef, uintptr(unsafe.Pointer(dst)), uintptr(unsafe.Pointer(src)))
 }
 
 func avFrameGetBuffer(f *Frame, align int32) int32 {
-	r, _, _ := purego.SyscallN(symAvFrameGetBuffer, uintptr(unsafe.Pointer(f)), uintptr(uint32(align)))
+	r, _, _ := ffi.SyscallN(symAvFrameGetBuffer, uintptr(unsafe.Pointer(f)), uintptr(uint32(align)))
 	return int32(r)
 }
 
 func avFrameCopyProps(dst, src *Frame) int32 {
-	r, _, _ := purego.SyscallN(symAvFrameCopyProps, uintptr(unsafe.Pointer(dst)), uintptr(unsafe.Pointer(src)))
+	r, _, _ := ffi.SyscallN(symAvFrameCopyProps, uintptr(unsafe.Pointer(dst)), uintptr(unsafe.Pointer(src)))
 	return int32(r)
 }
 
 func avFrameMakeWritable(f *Frame) int32 {
-	r, _, _ := purego.SyscallN(symAvFrameMakeWritable, uintptr(unsafe.Pointer(f)))
+	r, _, _ := ffi.SyscallN(symAvFrameMakeWritable, uintptr(unsafe.Pointer(f)))
 	return int32(r)
 }
 
 func avHwframeGetBuffer(hwframeCtx ptr, f *Frame, flags int32) int32 {
-	r, _, _ := purego.SyscallN(symAvHwframeGetBuffer, uintptr(hwframeCtx), uintptr(unsafe.Pointer(f)), uintptr(uint32(flags)))
+	r, _, _ := ffi.SyscallN(symAvHwframeGetBuffer, uintptr(hwframeCtx), uintptr(unsafe.Pointer(f)), uintptr(uint32(flags)))
 	return int32(r)
 }
 
 func avHwframeTransferData(dst, src *Frame, flags int32) int32 {
-	r, _, _ := purego.SyscallN(symAvHwframeTransferData, uintptr(unsafe.Pointer(dst)), uintptr(unsafe.Pointer(src)), uintptr(uint32(flags)))
+	r, _, _ := ffi.SyscallN(symAvHwframeTransferData, uintptr(unsafe.Pointer(dst)), uintptr(unsafe.Pointer(src)), uintptr(uint32(flags)))
 	return int32(r)
 }
 
 func avBufferUnref(ref *ptr) {
-	purego.SyscallN(symAvBufferUnref, uintptr(unsafe.Pointer(ref)))
+	ffi.SyscallN(symAvBufferUnref, uintptr(unsafe.Pointer(ref)))
 	runtime.KeepAlive(ref)
 }
 
 func avChannelLayoutDefault(l ptr, channels int32) {
-	purego.SyscallN(symAvChannelLayoutDefault, uintptr(l), uintptr(uint32(channels)))
+	ffi.SyscallN(symAvChannelLayoutDefault, uintptr(l), uintptr(uint32(channels)))
 }
 
 func swrConvert(s ptr, out *ptr, outCount int32, in *ptr, inCount int32) int32 {
-	r, _, _ := purego.SyscallN(symSwrConvert, uintptr(s), uintptr(unsafe.Pointer(out)), uintptr(uint32(outCount)), uintptr(unsafe.Pointer(in)), uintptr(uint32(inCount)))
+	r, _, _ := ffi.SyscallN(symSwrConvert, uintptr(s), uintptr(unsafe.Pointer(out)), uintptr(uint32(outCount)), uintptr(unsafe.Pointer(in)), uintptr(uint32(inCount)))
 	return int32(r)
 }
 
 func swrGetDelay(s ptr, base int64) int64 {
-	r, _, _ := purego.SyscallN(symSwrGetDelay, uintptr(s), uintptr(base))
+	r, _, _ := ffi.SyscallN(symSwrGetDelay, uintptr(s), uintptr(base))
 	return int64(r)
 }
 
 func swsScaleFrame(ctx ptr, dst, src *Frame) int32 {
-	r, _, _ := purego.SyscallN(symSwsScaleFrame, uintptr(ctx), uintptr(unsafe.Pointer(dst)), uintptr(unsafe.Pointer(src)))
+	r, _, _ := ffi.SyscallN(symSwsScaleFrame, uintptr(ctx), uintptr(unsafe.Pointer(dst)), uintptr(unsafe.Pointer(src)))
 	return int32(r)
 }
 
 func avcodecSendPacket(c *CodecContext, p *Packet) int32 {
-	r, _, _ := purego.SyscallN(symAvcodecSendPacket, uintptr(unsafe.Pointer(c)), uintptr(unsafe.Pointer(p)))
+	r, _, _ := ffi.SyscallN(symAvcodecSendPacket, uintptr(unsafe.Pointer(c)), uintptr(unsafe.Pointer(p)))
 	return int32(r)
 }
 
 func avcodecReceiveFrame(c *CodecContext, f *Frame) int32 {
-	r, _, _ := purego.SyscallN(symAvcodecReceiveFrame, uintptr(unsafe.Pointer(c)), uintptr(unsafe.Pointer(f)))
+	r, _, _ := ffi.SyscallN(symAvcodecReceiveFrame, uintptr(unsafe.Pointer(c)), uintptr(unsafe.Pointer(f)))
 	return int32(r)
 }
 
 func avcodecSendFrame(c *CodecContext, f *Frame) int32 {
-	r, _, _ := purego.SyscallN(symAvcodecSendFrame, uintptr(unsafe.Pointer(c)), uintptr(unsafe.Pointer(f)))
+	r, _, _ := ffi.SyscallN(symAvcodecSendFrame, uintptr(unsafe.Pointer(c)), uintptr(unsafe.Pointer(f)))
 	return int32(r)
 }
 
 func avcodecReceivePacket(c *CodecContext, p *Packet) int32 {
-	r, _, _ := purego.SyscallN(symAvcodecReceivePacket, uintptr(unsafe.Pointer(c)), uintptr(unsafe.Pointer(p)))
+	r, _, _ := ffi.SyscallN(symAvcodecReceivePacket, uintptr(unsafe.Pointer(c)), uintptr(unsafe.Pointer(p)))
 	return int32(r)
 }
 
 func avcodecFlushBuffers(c *CodecContext) {
-	purego.SyscallN(symAvcodecFlushBuffers, uintptr(unsafe.Pointer(c)))
+	ffi.SyscallN(symAvcodecFlushBuffers, uintptr(unsafe.Pointer(c)))
 }
 
 func avcodecDecodeSubtitle2(c *CodecContext, sub ptr, got *int32, p *Packet) int32 {
-	r, _, _ := purego.SyscallN(symAvcodecDecodeSubtitle2, uintptr(unsafe.Pointer(c)), uintptr(sub), uintptr(unsafe.Pointer(got)), uintptr(unsafe.Pointer(p)))
+	r, _, _ := ffi.SyscallN(symAvcodecDecodeSubtitle2, uintptr(unsafe.Pointer(c)), uintptr(sub), uintptr(unsafe.Pointer(got)), uintptr(unsafe.Pointer(p)))
 	runtime.KeepAlive(got)
 	return int32(r)
 }
 
 func avsubtitleFree(sub ptr) {
-	purego.SyscallN(symAvsubtitleFree, uintptr(sub))
+	ffi.SyscallN(symAvsubtitleFree, uintptr(sub))
 }
 
 func avPacketFree(p **Packet) {
-	purego.SyscallN(symAvPacketFree, uintptr(unsafe.Pointer(p)))
+	ffi.SyscallN(symAvPacketFree, uintptr(unsafe.Pointer(p)))
 	runtime.KeepAlive(p)
 }
 
 func avPacketUnref(p *Packet) {
-	purego.SyscallN(symAvPacketUnref, uintptr(unsafe.Pointer(p)))
+	ffi.SyscallN(symAvPacketUnref, uintptr(unsafe.Pointer(p)))
 }
 
 func avPacketMoveRef(dst, src *Packet) {
-	purego.SyscallN(symAvPacketMoveRef, uintptr(unsafe.Pointer(dst)), uintptr(unsafe.Pointer(src)))
+	ffi.SyscallN(symAvPacketMoveRef, uintptr(unsafe.Pointer(dst)), uintptr(unsafe.Pointer(src)))
 }
 
 func avPacketRef(dst, src *Packet) int32 {
-	r, _, _ := purego.SyscallN(symAvPacketRef, uintptr(unsafe.Pointer(dst)), uintptr(unsafe.Pointer(src)))
+	r, _, _ := ffi.SyscallN(symAvPacketRef, uintptr(unsafe.Pointer(dst)), uintptr(unsafe.Pointer(src)))
 	return int32(r)
 }
 
 func avNewPacket(p *Packet, size int32) int32 {
-	r, _, _ := purego.SyscallN(symAvNewPacket, uintptr(unsafe.Pointer(p)), uintptr(uint32(size)))
+	r, _, _ := ffi.SyscallN(symAvNewPacket, uintptr(unsafe.Pointer(p)), uintptr(uint32(size)))
 	return int32(r)
 }
 
 func avBsfSendPacket(bsf ptr, p *Packet) int32 {
-	r, _, _ := purego.SyscallN(symAvBsfSendPacket, uintptr(bsf), uintptr(unsafe.Pointer(p)))
+	r, _, _ := ffi.SyscallN(symAvBsfSendPacket, uintptr(bsf), uintptr(unsafe.Pointer(p)))
 	return int32(r)
 }
 
 func avBsfReceivePacket(bsf ptr, p *Packet) int32 {
-	r, _, _ := purego.SyscallN(symAvBsfReceivePacket, uintptr(bsf), uintptr(unsafe.Pointer(p)))
+	r, _, _ := ffi.SyscallN(symAvBsfReceivePacket, uintptr(bsf), uintptr(unsafe.Pointer(p)))
 	return int32(r)
 }
 
 func avReadFrame(c *FormatContext, p *Packet) int32 {
-	r, _, _ := purego.SyscallN(symAvReadFrame, uintptr(unsafe.Pointer(c)), uintptr(unsafe.Pointer(p)))
+	r, _, _ := ffi.SyscallN(symAvReadFrame, uintptr(unsafe.Pointer(c)), uintptr(unsafe.Pointer(p)))
 	return int32(r)
 }
 
 func avformatSeekFile(c *FormatContext, stream int32, minTS, ts, maxTS int64, flags int32) int32 {
-	r, _, _ := purego.SyscallN(symAvformatSeekFile, uintptr(unsafe.Pointer(c)), uintptr(uint32(stream)), uintptr(minTS), uintptr(ts), uintptr(maxTS), uintptr(uint32(flags)))
+	r, _, _ := ffi.SyscallN(symAvformatSeekFile, uintptr(unsafe.Pointer(c)), uintptr(uint32(stream)), uintptr(minTS), uintptr(ts), uintptr(maxTS), uintptr(uint32(flags)))
 	return int32(r)
 }
 
 func avioFlush(pb ptr) {
-	purego.SyscallN(symAvioFlush, uintptr(pb))
+	ffi.SyscallN(symAvioFlush, uintptr(pb))
 }
 
 func avioSeek(pb ptr, offset int64, whence int32) int64 {
-	r, _, _ := purego.SyscallN(symAvioSeek, uintptr(pb), uintptr(offset), uintptr(uint32(whence)))
+	r, _, _ := ffi.SyscallN(symAvioSeek, uintptr(pb), uintptr(offset), uintptr(uint32(whence)))
 	return int64(r)
 }
 
 func avWriteFrame(c *FormatContext, p *Packet) int32 {
-	r, _, _ := purego.SyscallN(symAvWriteFrame, uintptr(unsafe.Pointer(c)), uintptr(unsafe.Pointer(p)))
+	r, _, _ := ffi.SyscallN(symAvWriteFrame, uintptr(unsafe.Pointer(c)), uintptr(unsafe.Pointer(p)))
 	return int32(r)
 }
 
 func avInterleavedWriteFrame(c *FormatContext, p *Packet) int32 {
-	r, _, _ := purego.SyscallN(symAvInterleavedWriteFrame, uintptr(unsafe.Pointer(c)), uintptr(unsafe.Pointer(p)))
+	r, _, _ := ffi.SyscallN(symAvInterleavedWriteFrame, uintptr(unsafe.Pointer(c)), uintptr(unsafe.Pointer(p)))
 	return int32(r)
 }
 
 func avBuffersrcAddFrame(ctx ptr, f *Frame, flags int32) int32 {
-	r, _, _ := purego.SyscallN(symAvBuffersrcAddFrame, uintptr(ctx), uintptr(unsafe.Pointer(f)), uintptr(uint32(flags)))
+	r, _, _ := ffi.SyscallN(symAvBuffersrcAddFrame, uintptr(ctx), uintptr(unsafe.Pointer(f)), uintptr(uint32(flags)))
 	return int32(r)
 }
 
 func avBuffersinkGetFrame(ctx ptr, f *Frame) int32 {
-	r, _, _ := purego.SyscallN(symAvBuffersinkGetFrame, uintptr(ctx), uintptr(unsafe.Pointer(f)))
+	r, _, _ := ffi.SyscallN(symAvBuffersinkGetFrame, uintptr(ctx), uintptr(unsafe.Pointer(f)))
 	return int32(r)
 }
 

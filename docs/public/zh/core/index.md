@@ -44,7 +44,7 @@ NSGo 的 `core.Video` 把媒体源交给各平台自带的播放器。各平台�
 | 带 glibc 2.34 和 libva 2 的 Linux | x64 | VAAPI | PulseAudio，PipeWire 的服务端同样支持 |
 | iOS 15 及以上 | 真机、arm64 模拟器 | VideoToolbox | AudioQueue，不支持直通 |
 
-内核还以 NSGo 支持的 tvOS、Android、Web 和鸿蒙为目标。这些都还是目标，内核目前还不能在上面播放。
+内核还以 NSGo 支持的 tvOS、Android、Web 和鸿蒙为目标。这些都还是目标，内核目前还不能在上面播放。在 Web 上，应用可以带着内核编译，打开媒体会失败，和没有 FFmpeg 库时一样。
 
 ## 下一步
 

@@ -7,7 +7,7 @@ import (
 	"sync"
 	"unsafe"
 
-	"github.com/ebitengine/purego"
+	"github.com/nsgo-dev/nsgo-media/internal/ffi"
 )
 
 // Packer wraps a stream's encoded audio packets in IEC 61937 bursts, as
@@ -47,7 +47,7 @@ func NewPacker(par *CodecParameters, dtsHDRate int) (*Packer, error) {
 	}
 	packOnce.Do(func() {
 		// int write_packet(void *opaque, const uint8_t *buf, int buf_size)
-		packWriteCB = purego.NewCallback(func(opaque uintptr, buf unsafe.Pointer, size uintptr) uintptr {
+		packWriteCB = ffi.NewCallback(func(opaque uintptr, buf unsafe.Pointer, size uintptr) uintptr {
 			packMu.Lock()
 			k := packers[opaque]
 			packMu.Unlock()

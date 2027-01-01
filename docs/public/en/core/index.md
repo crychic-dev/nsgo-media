@@ -44,7 +44,7 @@ Recording, transcoding in the player, DRM, disc images and receivers such as DLN
 | Linux with glibc 2.34 and libva 2 | x64 | VAAPI | PulseAudio, which PipeWire's server answers too |
 | iOS 15 or later | devices, arm64 simulator | VideoToolbox | AudioQueue, without passthrough |
 
-The core also targets tvOS, Android, the web and HarmonyOS, which NSGo runs on. These are goals; it does not play there yet.
+The core also targets tvOS, Android, the web and HarmonyOS, which NSGo runs on. These are goals; it does not play there yet. On the web an app builds with it, and opening media fails, as without FFmpeg's libraries.
 
 ## Next
 

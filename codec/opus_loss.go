@@ -6,7 +6,7 @@ import (
 	"sync"
 	"unsafe"
 
-	"github.com/ebitengine/purego"
+	"github.com/nsgo-dev/nsgo-media/internal/ffi"
 
 	"github.com/nsgo-dev/nsgo-media/internal/ffmpeg"
 )
@@ -55,9 +55,9 @@ func loadLibopus() bool {
 				return
 			}
 		}
-		purego.RegisterLibFunc(&opusDecoderCreate, h, "opus_decoder_create")
-		purego.RegisterLibFunc(&opusDecodeFloat, h, "opus_decode_float")
-		purego.RegisterLibFunc(&opusDecoderDestroy, h, "opus_decoder_destroy")
+		ffi.RegisterLibFunc(&opusDecoderCreate, h, "opus_decoder_create")
+		ffi.RegisterLibFunc(&opusDecodeFloat, h, "opus_decode_float")
+		ffi.RegisterLibFunc(&opusDecoderDestroy, h, "opus_decoder_destroy")
 		opusLib = h
 	})
 	return opusLib != 0

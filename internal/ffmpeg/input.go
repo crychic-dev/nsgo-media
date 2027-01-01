@@ -10,7 +10,7 @@ import (
 	"sync/atomic"
 	"unsafe"
 
-	"github.com/ebitengine/purego"
+	"github.com/nsgo-dev/nsgo-media/internal/ffi"
 )
 
 // Input is an opened media source: its demuxer, and the Go reader and
@@ -84,7 +84,7 @@ var (
 // The callbacks are made once: purego cannot free them, and their number
 // is limited.
 func makeCallbacks() {
-	readCB = purego.NewCallback(func(opaque uintptr, buf unsafe.Pointer, size uintptr) uintptr {
+	readCB = ffi.NewCallback(func(opaque uintptr, buf unsafe.Pointer, size uintptr) uintptr {
 		st := ioState_(opaque)
 		if st == nil {
 			return errCode(ErrExit)
@@ -102,7 +102,7 @@ func makeCallbacks() {
 		st.err = err
 		return errCode(Error(-5)) // AVERROR(EIO)
 	})
-	seekCB = purego.NewCallback(func(opaque uintptr, offset uintptr, whence uintptr) uintptr {
+	seekCB = ffi.NewCallback(func(opaque uintptr, offset uintptr, whence uintptr) uintptr {
 		st := ioState_(opaque)
 		if st == nil {
 			return errCode(ErrExit)
@@ -121,7 +121,7 @@ func makeCallbacks() {
 		}
 		return uintptr(pos)
 	})
-	interruptCB = purego.NewCallback(func(opaque uintptr) uintptr {
+	interruptCB = ffi.NewCallback(func(opaque uintptr) uintptr {
 		st := ioState_(opaque)
 		if st == nil || st.refuse() {
 			return 1
@@ -130,7 +130,7 @@ func makeCallbacks() {
 	})
 	// int io_open(AVFormatContext *s, AVIOContext **pb, const char *url,
 	// int flags, AVDictionary **options)
-	ioOpenCB = purego.NewCallback(func(s, pbOut, url unsafe.Pointer, flags int32, options unsafe.Pointer) uintptr {
+	ioOpenCB = ffi.NewCallback(func(s, pbOut, url unsafe.Pointer, flags int32, options unsafe.Pointer) uintptr {
 		id := *(*uintptr)(at(s, offAVFormatContextOpaque))
 		st := ioState_(id)
 		if st == nil || st.open == nil || st.refuse() {
@@ -159,7 +159,7 @@ func makeCallbacks() {
 		return 0
 	})
 	// int io_close2(AVFormatContext *s, AVIOContext *pb)
-	ioCloseCB = purego.NewCallback(func(s, pb unsafe.Pointer) uintptr {
+	ioCloseCB = ffi.NewCallback(func(s, pb unsafe.Pointer) uintptr {
 		id := *(*uintptr)(at(s, offAVFormatContextOpaque))
 		ioMu.Lock()
 		st := ioStates[id]
