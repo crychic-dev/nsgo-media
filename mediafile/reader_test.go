@@ -123,7 +123,11 @@ func TestReadsExactFrames(t *testing.T) {
 			if !near(info.Duration, want.Duration, 34*time.Millisecond) {
 				t.Errorf("lasts %v, want %v", info.Duration, want.Duration)
 			}
-			info.Duration = want.Duration
+			// MP4 and MOV keep a track's bit rate, WebM none.
+			if keeps := filepath.Ext(c.file) != ".webm"; keeps != (info.Bitrate > 0) {
+				t.Errorf("a bit rate of %d bit/s in %s", info.Bitrate, c.file)
+			}
+			info.Duration, info.Bitrate = want.Duration, 0
 			if info != want {
 				t.Errorf("info %+v, want %+v", info, want)
 			}

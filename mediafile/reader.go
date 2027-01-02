@@ -36,11 +36,11 @@ type ReadConfig struct {
 	MaxWidth int
 }
 
-// VideoInfo describes the video track a VideoReader reads.
+// VideoInfo describes a video track, as a VideoReader reads it or Probe finds it.
 type VideoInfo struct {
 	// Codec is the codec's FFmpeg name, such as "h264" or "prores".
 	Codec string
-	// Width and Height are the size of Frame's pictures, turned upright and scaled to ReadConfig's MaxWidth.
+	// Width and Height are the size of the pictures turned upright; a VideoReader's are Frame's, scaled to ReadConfig's MaxWidth.
 	Width, Height int
 	// Rotation is the clockwise turn in degrees, 0, 90, 180 or 270, the
 	// file asks the picture to be shown at, which Frame has applied.
@@ -53,6 +53,8 @@ type VideoInfo struct {
 	// Alpha reports pictures with alpha: ProRes 4444 with an alpha
 	// channel, VP9 with WebM's alpha, or another format that carries it.
 	Alpha bool
+	// Bitrate is the track's bit rate in bit/s, 0 when the file gives none.
+	Bitrate int64
 }
 
 // VideoReader reads the pictures of a video file's first video track, as
@@ -126,59 +128,36 @@ func OpenVideo(path string, cfg ReadConfig) (*VideoReader, error) {
 		return nil, err
 	}
 	r := &VideoReader{in: in, intra: true, maxWidth: cfg.MaxWidth}
-	for _, s := range in.Format.Streams() {
-		if r.stream == nil && s.Params().Type() == ffmpeg.MediaVideo && !s.AttachedPicture() {
-			r.stream = s
-			s.SetDiscard(ffmpeg.DiscardDefault)
-		} else {
-			s.SetDiscard(ffmpeg.DiscardAll)
-		}
-	}
+	r.stream, _ = tracks(in)
 	if r.stream == nil {
 		in.Close()
 		return nil, errors.New("mediafile: the file has no video track")
+	}
+	for _, s := range in.Format.Streams() {
+		if s != r.stream {
+			s.SetDiscard(ffmpeg.DiscardAll)
+		}
 	}
 	par := r.stream.Params()
 	r.tb = r.stream.TimeBase()
 	if r.start = r.stream.StartTime(); r.start == ffmpeg.NoPTS {
 		r.start = 0
 	}
-	rate := r.stream.AvgFrameRate()
-	if rate.Num <= 0 || rate.Den <= 0 {
-		rate = r.stream.RealFrameRate()
-	}
-	if rate.Num <= 0 || rate.Den <= 0 {
-		rate = ffmpeg.Rational{}
-	}
-	duration := r.stream.Duration()
-	if duration <= 0 {
-		duration = max(in.Format.Duration(), 0)
-	}
-	codec := par.CodecName()
-	vp9Alpha := codec == "vp9" && r.stream.Metadata()["alpha_mode"] == "1"
-	r.info = VideoInfo{
-		Codec:    codec,
-		Width:    par.Width(),
-		Height:   par.Height(),
-		Rotation: par.Rotation(),
-		RateNum:  int(rate.Num),
-		RateDen:  int(rate.Den),
-		Duration: duration,
-		Alpha:    vp9Alpha || alphaPixelFormat(ffmpeg.PixelFormatName(par.Format())),
-	}
-	r.info.Width, r.info.Height = r.size(r.info.Width, r.info.Height)
-	switch codec {
+	r.info = videoInfo(in, r.stream)
+	r.info.Width, r.info.Height = r.size(par.Width(), par.Height())
+	alpha := vp9Alpha(r.stream)
+	switch r.info.Codec {
 	case "h264", "hevc", "av1":
 		r.hardware = cfg.Hardware
 	case "vp9":
-		r.hardware = cfg.Hardware && !vp9Alpha
+		r.hardware = cfg.Hardware && !alpha
 	}
 	r.pkt, r.apkt, r.wrap = ffmpeg.NewPacket(), ffmpeg.NewPacket(), ffmpeg.NewFrame()
 	if r.pkt == nil || r.apkt == nil || r.wrap == nil {
 		r.release()
 		return nil, errors.New("mediafile: out of memory")
 	}
-	if vp9Alpha {
+	if alpha {
 		// The alpha is a second VP9 stream of its own, whose luma is the
 		// alpha plane, decoded one packet at a time beside the picture.
 		if r.alpha, err = ffmpeg.NewRawDecoder("vp9", 1, "", 0); err != nil {

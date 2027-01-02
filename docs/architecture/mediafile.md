@@ -37,3 +37,4 @@ The video track keeps its time base as its timescale, and the codec parameters a
 - VP9's alpha, which WebM keeps beside each packet, decodes in a second decoder whose luma becomes the alpha plane.
 - Pictures convert to straight upright RGBA, tone-mapping HDR as the player does, scaled in the same conversion when a maximum width is asked for.
 - `Next` decodes on from the last picture returned, so it visits each once in presentation order.
+- `Probe` opens a file as `OpenVideo` does and decodes nothing. Its first video track, past a cover's picture, is the one `OpenVideo` reads, and its first audio track the one `DecodeAudio` decodes. A Matroska or WebM track gives no bit rate, and the file's duration stands in for the track's.
