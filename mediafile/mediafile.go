@@ -14,6 +14,8 @@
 // Trim cuts a span of a video file into MP4 or MOV without re-encoding, frame-exact for players that follow edit lists.
 //
 // Probe reads a file's container, duration, bit rate and first video and audio tracks without decoding them.
+//
+// Transcode encodes a video file again into one most players take, such as H.264 with AAC in MP4, scaled, its frame rate capped and HDR tone-mapped to SDR.
 package mediafile
 
 // Containers CreateVideo writes.

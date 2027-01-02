@@ -1,6 +1,6 @@
 # Media files
 
-How `mediafile` writes, trims and reads video and audio files for other NSGo modules. Read this before changing its encoders, its muxing, its timestamps or how it seeks.
+How `mediafile` writes, trims, transcodes and reads video and audio files for other NSGo modules. Read this before changing its encoders, its muxing, its timestamps or how it seeks.
 
 ## Writing
 
@@ -27,6 +27,17 @@ The video encoder is the first of the platform's to open, hardware first, then `
 4. A video packet at or after the end that a packet of the span refers to is written at the end with no duration and marked to discard, so the edit list ends exactly there. The packets crossing the end are shortened to it.
 
 The video track keeps its time base as its timescale, and the codec parameters and rotation are copied unchanged.
+
+## Transcoding
+
+`Transcode` reads the source once, decodes its first video track and encodes it again through the track `CreateVideo` writes with, so it opens the same encoders, hardware first, and writes under a temporary name as `CreateVideo` does.
+
+- Each picture is scaled and converted into the encoder's format in one swscale pass, its color space tagged as the reader tags untagged ones. An HDR picture goes through the reader's tone mapping to RGBA first, so the file shows what `OpenVideo` shows.
+- The size is the picture's with square pixels, its longer side fitted within `MaxEdge` and rounded down to even sizes. The rotation goes into the display matrix with the translation a camera writes, so players that place the picture by the matrix show it whole.
+- `MaxFrameRate` keeps one of every n pictures, n from the average rate, so a constant-rate source keeps an even cadence. Pictures keep their times from the start of the earlier of the video and audio tracks; a picture before it, which an edit list hides, is dropped.
+- AAC into MP4 or MOV and Opus into WebM is copied. Other audio is decoded, mixed down to at most two channels and encoded, with silence before a track that starts late and its samples before the start dropped.
+- Hardware decoding copies each picture into memory, as the reader does, which can cost more than it saves: 10 s of 1080p60 H.264 into 720p30 took 1.8 s decoded on VAAPI and 1.0 s in software, both encoded on VAAPI (Ryzen 7 5800H, 2027-01-02). A device that fails partway starts the file again in software, as the pictures already encoded cannot be taken back.
+- The context's end stops the demuxer's reads through its interrupt, and the pass checks it before each packet.
 
 ## Reading
 

@@ -431,6 +431,7 @@ var (
 	avcodecGetHWConfig      func(c *Codec, i int32) ptr
 	avPacketAlloc           func() *Packet
 	avPacketSideDataGet     func(sd ptr, nb int32, typ int32) ptr
+	avPacketSideDataNew     func(sd *ptr, nb *int32, typ int32, size uintptr, flags int32) ptr
 	avPacketGetSideData     func(p *Packet, typ int32, size *uintptr) ptr
 	avcodecDescriptorByID   func(id int32) ptr
 	avcodecParametersCopy   func(dst, src *CodecParameters) int32
@@ -542,6 +543,7 @@ var symbols = []sym{
 	{"avcodec", "av_packet_ref", &symAvPacketRef},
 	{"avcodec", "av_new_packet", &symAvNewPacket},
 	{"avcodec", "av_packet_side_data_get", &avPacketSideDataGet},
+	{"avcodec", "av_packet_side_data_new", &avPacketSideDataNew},
 	{"avcodec", "av_packet_get_side_data", &avPacketGetSideData},
 	{"avcodec", "avcodec_descriptor_get", &avcodecDescriptorByID},
 	{"avcodec", "avcodec_parameters_copy", &avcodecParametersCopy},

@@ -146,12 +146,7 @@ func OpenVideo(path string, cfg ReadConfig) (*VideoReader, error) {
 	r.info = videoInfo(in, r.stream)
 	r.info.Width, r.info.Height = r.size(par.Width(), par.Height())
 	alpha := vp9Alpha(r.stream)
-	switch r.info.Codec {
-	case "h264", "hevc", "av1":
-		r.hardware = cfg.Hardware
-	case "vp9":
-		r.hardware = cfg.Hardware && !alpha
-	}
+	r.hardware = cfg.Hardware && hardwareDecodes(r.stream)
 	r.pkt, r.apkt, r.wrap = ffmpeg.NewPacket(), ffmpeg.NewPacket(), ffmpeg.NewFrame()
 	if r.pkt == nil || r.apkt == nil || r.wrap == nil {
 		r.release()
@@ -202,24 +197,41 @@ func hardwareDevice() string {
 	return ""
 }
 
+// hardwareDecodes reports whether s's codec is one the platform's hardware
+// decoder decodes to the bit as software does: H.264, HEVC, AV1, and VP9
+// without WebM's alpha, which decodes beside it in software.
+func hardwareDecodes(s *ffmpeg.Stream) bool {
+	switch s.Params().CodecName() {
+	case "h264", "hevc", "av1":
+		return true
+	case "vp9":
+		return !vp9Alpha(s)
+	}
+	return false
+}
+
+// newVideoDecoder opens s's decoder, on the platform's hardware when
+// hardware is set and it opens there, and in software otherwise.
+func newVideoDecoder(s *ffmpeg.Stream, hardware bool) (*ffmpeg.Decoder, error) {
+	if dev := hardwareDevice(); hardware && dev != "" {
+		if d, err := ffmpeg.NewDecoder(s.Params(), s.TimeBase(), 0, dev, 0); err == nil {
+			return d, nil
+		}
+	}
+	return ffmpeg.NewDecoder(s.Params(), s.TimeBase(), 0, "", 0)
+}
+
 // openDecoder opens the picture's decoder, on hardware when it may.
 func (r *VideoReader) openDecoder() error {
 	if r.dec != nil {
 		r.dec.Close()
 		r.dec = nil
 	}
-	if dev := hardwareDevice(); r.hardware && dev != "" {
-		if d, err := ffmpeg.NewDecoder(r.stream.Params(), r.tb, 0, dev, 0); err == nil {
-			r.dec = d
-			return nil
-		}
-		r.hardware = false
-	}
-	d, err := ffmpeg.NewDecoder(r.stream.Params(), r.tb, 0, "", 0)
+	d, err := newVideoDecoder(r.stream, r.hardware)
 	if err != nil {
 		return err
 	}
-	r.dec = d
+	r.dec, r.hardware = d, d.HWDevice != ""
 	return nil
 }
 

@@ -50,15 +50,7 @@ func (s *Scaler) Scale(f *Frame, dst unsafe.Pointer, stride, w, h int) error {
 		s.w, s.h = w, h
 	}
 	hdr := f.HDR()
-	if f.ColorSpace() == colorSpaceUnspecified {
-		if hdr {
-			*(*int32)(at(f.p(), offAVFrameColorspace)) = ColorSpaceBT2020NCL
-		} else if f.Height() >= 720 {
-			// Untagged HD pictures are BT.709 in practice; swscale would take
-			// them for BT.601.
-			*(*int32)(at(f.p(), offAVFrameColorspace)) = colorSpaceBT709
-		}
-	}
+	f.AssumeColorSpace()
 	outPtr, outStride, outFmt := dst, stride, s.rgba
 	if hdr {
 		need := w * h * 8
@@ -103,6 +95,20 @@ func (s *Scaler) Scale(f *Frame, dst unsafe.Pointer, stride, w, h int) error {
 		)
 	}
 	return nil
+}
+
+// AssumeColorSpace gives a picture whose color space is not tagged the one
+// it has in practice: BT.2020 for HDR and BT.709 from 720 lines up, which
+// swscale would take for BT.601.
+func (f *Frame) AssumeColorSpace() {
+	if f.ColorSpace() != colorSpaceUnspecified {
+		return
+	}
+	if f.HDR() {
+		*(*int32)(at(f.p(), offAVFrameColorspace)) = ColorSpaceBT2020NCL
+	} else if f.Height() >= 720 {
+		*(*int32)(at(f.p(), offAVFrameColorspace)) = colorSpaceBT709
+	}
 }
 
 // Convert scales and converts src into dst, both already configured with

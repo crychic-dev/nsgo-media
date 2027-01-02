@@ -85,6 +85,36 @@ func (m *Muxer) AddCopy(par *CodecParameters, tb Rational, keepTag bool) (int, e
 	return st.Index(), nil
 }
 
+// SetRotation asks players to show stream's pictures turned clockwise by
+// degrees, 90, 180 or 270, as a phone's camera asks for the pictures it
+// takes held upright, through the display matrix MP4 and MOV keep. The
+// matrix moves the turned picture back to the origin, as the camera's
+// does, so players that place pictures by it show them whole. Call it
+// before Start.
+func (m *Muxer) SetRotation(stream, degrees int) error {
+	par := m.ctx.Streams()[stream].Params()
+	const one = 1 << 16 // 1 in 16.16 fixed point
+	w, h := int32(par.Width())*one, int32(par.Height())*one
+	var matrix [9]int32
+	switch degrees {
+	case 90:
+		matrix = [9]int32{0, one, 0, -one, 0, 0, h, 0, 1 << 30}
+	case 180:
+		matrix = [9]int32{-one, 0, 0, 0, -one, 0, w, h, 1 << 30}
+	case 270:
+		matrix = [9]int32{0, -one, 0, one, 0, 0, 0, w, 1 << 30}
+	default:
+		return fmt.Errorf("ffmpeg: a rotation of %d degrees; give 90, 180 or 270", degrees)
+	}
+	sd := avPacketSideDataNew((*ptr)(at(par.p(), offAVCodecParametersCodedSideData)),
+		(*int32)(at(par.p(), offAVCodecParametersNbCodedSideData)), pktDataDisplay, uintptr(len(matrix)*4), 0)
+	if sd == nil {
+		return errors.New("ffmpeg: out of memory")
+	}
+	copy(unsafe.Slice((*int32)(pp(sd, offAVPacketSideDataData)), len(matrix)), matrix[:])
+	return nil
+}
+
 // Start writes the file's header with the muxer's options, such as
 // "movflags".
 func (m *Muxer) Start(options map[string]string) error {
