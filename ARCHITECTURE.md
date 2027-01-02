@@ -71,7 +71,7 @@ Still needing manual review on real hardware:
 - A receiver decoding passthrough bursts, a CoreAudio encoded format, E-AC-3's 192 kHz carrier and any device taking the high bit rate.
 - How HDR looks on an iPhone's screen, and HDR on an external SDR display on macOS.
 - `codec`'s hardware frames on Windows and iOS.
-- Encoding on an iPhone; HEVC and AV1 on QSV, AMF, Media Foundation and Windows' NVENC in `codec`; `mediafile.Encoders` and variable-rate writing on Windows and Linux.
+- Encoding on an iPhone; HEVC and AV1 on QSV, AMF, Media Foundation and Windows' NVENC in `codec`; `mediafile.Encoders` and variable-rate writing on Windows and Linux; `mediafile`'s MediaCodec encoders and decoders on an Android device.
 - A Developer ID signature and notarization of apps carrying the libraries.
 
 ## Subjects

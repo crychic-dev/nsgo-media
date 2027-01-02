@@ -227,10 +227,19 @@ func hardwareEncoders(codec string) []videoSpec {
 			constQ: globalQuality(51),
 		}}
 		if codec == H264 {
-			specs = append(specs, videoSpec{
-				name: "libopenh264", pixFmt: "yuv420p",
-				options: map[string]string{"rc_mode": "bitrate", "allow_skip_frames": "0"},
-			})
+			specs = append(specs, openH264)
+		}
+	case "android":
+		// An app's Go process runs apart from the Java VM, so MediaCodec is
+		// reached through the NDK. Its constant-quality mode is a device's
+		// own choice, so a bit rate estimated from the quality stands in,
+		// and B-frames need Android 10 and a device that takes them.
+		specs = []videoSpec{{
+			name: prefix + "mediacodec", hardware: true, pixFmt: "nv12",
+			options: map[string]string{"ndk_codec": "1", "bitrate_mode": "vbr"},
+		}}
+		if codec == H264 {
+			specs = append(specs, openH264)
 		}
 	}
 	for i := range specs {
@@ -241,6 +250,12 @@ func hardwareEncoders(codec string) []videoSpec {
 		}
 	}
 	return specs
+}
+
+// openH264 is the software H.264 encoder where no hardware one opens.
+var openH264 = videoSpec{
+	name: "libopenh264", pixFmt: "yuv420p",
+	options: map[string]string{"rc_mode": "bitrate", "allow_skip_frames": "0"},
 }
 
 func mfQuality(q int) (map[string]string, int) {

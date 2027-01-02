@@ -26,10 +26,11 @@ var ErrReaderClosed = errors.New("mediafile: the video reader is closed")
 // ReadConfig is how OpenVideo decodes.
 type ReadConfig struct {
 	// Hardware decodes H.264, HEVC, VP9 without alpha and AV1 on the
-	// platform's hardware decoder (VideoToolbox, D3D11VA or VAAPI) when
-	// it opens. Those standards define decoding to the bit, so its
-	// pictures are software decoding's; other codecs, and a device that
-	// fails, decode in software. False decodes everything in software.
+	// platform's hardware decoder (VideoToolbox, D3D11VA, VAAPI or
+	// MediaCodec) when it opens. Those standards define decoding to the
+	// bit, so its pictures are software decoding's; other codecs, and a
+	// device that fails, decode in software. False decodes everything in
+	// software.
 	Hardware bool
 	// MaxWidth, when above 0, scales pictures wider than it upright down to that width as they convert, keeping their aspect ratio; narrower ones keep their size. 0 keeps every picture's size.
 	MaxWidth int
@@ -216,6 +217,8 @@ func hardwareDevice() string {
 		return "d3d11va"
 	case "linux":
 		return "vaapi"
+	case "android":
+		return ffmpeg.MediaCodec
 	}
 	return ""
 }
@@ -598,7 +601,8 @@ func (r *VideoReader) picture(f *ffmpeg.Frame) (*picture, error) {
 			pts = r.lastPTS + max(f.DurationTS(), 1)
 		}
 	}
-	if f.Hardware() {
+	// MediaCodec's pictures are in memory already, but in the device's NV12.
+	if f.Hardware() || r.dec.HWDevice == ffmpeg.MediaCodec {
 		sw, err := r.download(f)
 		r.putFrame(f)
 		if err != nil {
@@ -622,23 +626,24 @@ func (r *VideoReader) picture(f *ffmpeg.Frame) (*picture, error) {
 	return p, nil
 }
 
-// download copies a hardware picture into memory as software decoding
-// gives it, so the same conversion to RGBA follows: with the frame's
-// properties, whose chroma location swscale follows for 10-bit pictures,
-// and NV12 and P010 repacked into the planar format, which swscale
-// converts on a path of its own that rounds otherwise on x86.
+// download copies a hardware picture into memory, or takes MediaCodec's,
+// as software decoding gives it, so the same conversion to RGBA follows:
+// with the frame's properties, whose chroma location swscale follows for
+// 10-bit pictures, and NV12 and P010 repacked into the planar format,
+// which swscale converts on a path of its own that rounds otherwise on x86.
 func (r *VideoReader) download(hw *ffmpeg.Frame) (*ffmpeg.Frame, error) {
 	f := r.getFrame()
 	if f == nil {
 		return nil, errors.New("mediafile: out of memory")
 	}
-	if err := hw.TransferTo(f); err != nil {
+	if !hw.Hardware() {
+		hw.MoveTo(f)
+	} else if err := hw.TransferTo(f); err != nil {
 		r.putFrame(f)
 		return nil, fmt.Errorf("mediafile: copy a hardware picture: %w", err)
-	}
-	// The color description, chroma location and side data, which swscale
-	// follows, as software decoding gives them.
-	if err := f.CopyProps(hw); err != nil {
+	} else if err := f.CopyProps(hw); err != nil {
+		// The color description, chroma location and side data, which
+		// swscale follows, as software decoding gives them.
 		r.putFrame(f)
 		return nil, err
 	}

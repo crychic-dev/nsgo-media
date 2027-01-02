@@ -33,7 +33,7 @@ The video track keeps its time base as its timescale, and the codec parameters a
 `OpenVideo` demuxes only the first video track and decodes on its caller's goroutine, one call at a time, so it needs no window and runs from any goroutine.
 
 - `Frame` at a time is the last picture starting at or before it. It decodes on for a short distance ahead, and otherwise seeks to the keyframe at or before the time, seeking further back while B-frames make the first picture start later.
-- Every way of reaching a picture gives the same pixels. Hardware decoding, only on request, copies each picture into memory and repacks NV12 and P010 into software's planar format, so swscale's conversion is the same; a failing device gives way to software for good.
+- Every way of reaching a picture gives the same pixels. Hardware decoding, only on request, copies each picture into memory, where MediaCodec already gives it, and repacks NV12 and P010 into software's planar format, so swscale's conversion is the same; a failing device gives way to software for good.
 - VP9's alpha, which WebM keeps beside each packet, decodes in a second decoder whose luma becomes the alpha plane.
 - Pictures convert to straight upright RGBA, tone-mapping HDR as the player does, scaled in the same conversion when a maximum width is asked for.
 - `Next` decodes on from the last picture returned, so it visits each once in presentation order.
